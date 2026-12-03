@@ -126,8 +126,8 @@ public:
     //应用项目中保存的面板布局
     void ApplyLayout(const EditorLayoutState& layout);
 
-    //写出当前面板布局
-    void WriteLayout(EditorLayoutState& layout) const;
+    //写出当前面板布局；includeDockTree 为 false 时只写面板显隐与浮窗状态（Play 布局）
+    void WriteLayout(EditorLayoutState& layout, bool includeDockTree = true) const;
 
     //判断面板是否可见
     bool IsPanelVisible(const char* id) const;

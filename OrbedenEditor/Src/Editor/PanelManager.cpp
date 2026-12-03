@@ -401,12 +401,12 @@ void PanelManager::ApplyLayout(const EditorLayoutState& layout)
 }
 
 //写出当前面板布局
-void PanelManager::WriteLayout(EditorLayoutState& layout) const
+void PanelManager::WriteLayout(EditorLayoutState& layout, bool includeDockTree) const
 {
     layout.panels.clear();
     layout.dockNodes.clear();
-    layout.dockRoot = dockRoot;
-    auto writePanel = [&layout](const PanelEntry& entry)
+    layout.dockRoot = includeDockTree ? dockRoot : -1;
+    auto writePanel = [&layout, includeDockTree](const PanelEntry& entry)
     {
         EditorPanelState state;
         state.id = entry.info.id;
@@ -417,10 +417,20 @@ void PanelManager::WriteLayout(EditorLayoutState& layout) const
         state.hasSize = entry.hasSize;
         state.position = entry.osWindow ? entry.osWindow->GetPosition() : entry.position;
         state.size = entry.osWindow ? entry.osWindow->GetSize() : (entry.hasSize ? entry.size : entry.info.defaultSize);
-        state.dockNode = entry.dockNode;
-        state.returnDockNode = entry.returnDockNode;
+        //Play 期间面板不参与停靠，布局里不保留停靠信息
+        state.dockNode = includeDockTree ? entry.dockNode : -1;
+        state.returnDockNode = includeDockTree ? entry.returnDockNode : -1;
         layout.panels.push_back(state);
     };
+
+    if (!includeDockTree)
+    {
+        for (const PanelEntry& entry : panels)
+        {
+            writePanel(entry);
+        }
+        return;
+    }
 
     //按标签顺序写出停靠面板
     for (const DockNode& node : dockNodes)

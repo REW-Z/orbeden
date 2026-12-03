@@ -578,8 +578,8 @@ EditorSystem::~EditorSystem()
     //先摘掉日志唤醒，后面析构过程中再写日志就不会打到正在析构的对象上
     Log::SetWakeHandler(nullptr, nullptr);
 
-    //Play 期间面板被隐藏，先把可见性恢复成 Play 前的记录再保存布局，
-    //否则在 Play 中退出编辑器会把“全部隐藏”写进项目
+    //Play 期间面板被换成 PIE 布局，先恢复成 Play 前的记录再保存布局，
+    //否则在 Play 中退出编辑器会把 PIE 布局写进编辑布局
     if (playMode.IsPlaying()) panelManager.ApplyLayout(playPanelLayout);
     SaveEditorLayout();
     app.SetPaused(false);
@@ -1557,9 +1557,11 @@ void EditorSystem::StartPlayMode()
     app.SetSimulationEnabled(true);
     InputManager::SetEnabled(false);
 
-    //记录面板布局并隐藏全部编辑器面板，停止 Play 后恢复。
+    //记录编辑布局，换成项目里记住的 PIE 面板布局，停止 Play 后恢复编辑布局。
+    //没有记录过 PIE 布局时保持原行为：隐藏全部面板，由 Game 铺满工作区。
     panelManager.WriteLayout(playPanelLayout);
-    panelManager.HideAllPanels();
+    if (project.HasEditorPlayLayout()) panelManager.ApplyLayout(project.GetEditorPlayLayout());
+    else panelManager.HideAllPanels();
     //播放画面由 Game 面板显示
     if (RenderSystem* renderSystem = app.GetSystem<RenderSystem>())
     {
@@ -1584,7 +1586,12 @@ void EditorSystem::RequestStop()
     if (RenderSystem* renderSystem = app.GetSystem<RenderSystem>())
         renderSystem->SetMainFramebufferRendering(false);
 
-    //恢复 Play 前的面板布局。
+    //先把 Play 期间的面板状态写回项目，再恢复 Play 前的编辑布局。
+    {
+        EditorLayoutState playLayout;
+        panelManager.WriteLayout(playLayout, false);
+        project.SaveEditorPlayLayout(playLayout);
+    }
     panelManager.ApplyLayout(playPanelLayout);
 
     managedBridge.UnloadGameAssembly();

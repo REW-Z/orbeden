@@ -223,16 +223,17 @@ namespace
         return true;
     }
 
-    //读取编辑器布局块。
-    void ReadEditorLayout(const std::string& content, EditorLayoutState& layout)
+    //读取布局块。tagName 区分编辑布局与 Play 期间的面板布局，两者结构相同。
+    bool ReadEditorLayout(const std::string& content, EditorLayoutState& layout, const char* tagName = "EditorLayout")
     {
         layout = EditorLayoutState();
 
-        std::size_t layoutStart = content.find("<EditorLayout");
-        if (layoutStart == std::string::npos) return;
+        std::string blockName = tagName;
+        std::size_t layoutStart = content.find("<" + blockName);
+        if (layoutStart == std::string::npos) return false;
 
-        std::size_t layoutEnd = content.find("</EditorLayout>", layoutStart);
-        if (layoutEnd == std::string::npos) return;
+        std::size_t layoutEnd = content.find("</" + blockName + ">", layoutStart);
+        if (layoutEnd == std::string::npos) return false;
 
         std::string block = content.substr(layoutStart, layoutEnd - layoutStart);
         std::size_t layoutTokenEnd = block.find('>');
@@ -312,6 +313,8 @@ namespace
                 else if (renderMode == "ShadedWireframe") layout.editorCamera.renderMode = EditorSceneRenderMode::ShadedWireframe;
             }
         }
+
+        return true;
     }
 
     //读取编辑器 GUI 配置块。块或单个属性缺失都走结构体默认值，
@@ -422,10 +425,11 @@ namespace
         return WriteTextFileAtomic(projectFile, content);
     }
 
-    //移除旧编辑器布局块。
-    std::string RemoveEditorLayoutBlock(std::string content)
+    //移除旧布局块。
+    std::string RemoveEditorLayoutBlock(std::string content, const char* tagName)
     {
-        std::size_t layoutStart = content.find("<EditorLayout");
+        std::string blockName = tagName;
+        std::size_t layoutStart = content.find("<" + blockName);
         if (layoutStart == std::string::npos) return content;
 
         std::size_t eraseStart = layoutStart;
@@ -442,10 +446,10 @@ namespace
             }
         }
 
-        std::size_t layoutEnd = content.find("</EditorLayout>", layoutStart);
+        std::size_t layoutEnd = content.find("</" + blockName + ">", layoutStart);
         if (layoutEnd != std::string::npos)
         {
-            layoutEnd += std::strlen("</EditorLayout>");
+            layoutEnd += blockName.size() + 3;
         }
         else
         {
@@ -463,21 +467,30 @@ namespace
         return content;
     }
 
-    //写出编辑器布局块文本。
-    std::string BuildEditorLayoutBlock(const EditorLayoutState& layout)
+    //写出布局块文本。Play 布局不包含编辑器相机。
+    std::string BuildEditorLayoutBlock(const EditorLayoutState& layout, const char* tagName = "EditorLayout",
+        bool includeCamera = true)
     {
         std::ostringstream output;
-        output << "    <EditorLayout dockRoot=\"" << layout.dockRoot << "\">\n";
+        output << "    <" << tagName << " dockRoot=\"" << layout.dockRoot << "\">\n";
         for (const EditorPanelState& panel : layout.panels)
         {
+            //位置和尺寸只在真有值时写出：从未浮动过的面板带出 0,0 会被读成「有位置」，
+            //下次从 Views 打开时被强行摆到左上角
             output << "        <Panel id=\"" << EscapeXml(panel.id)
                 << "\" visible=\"" << (panel.visible ? "true" : "false")
-                << "\" floating=\"" << (panel.floatingWindow ? "true" : "false")
-                << "\" x=\"" << ToFloatText(panel.position.x)
-                << "\" y=\"" << ToFloatText(panel.position.y)
-                << "\" width=\"" << ToFloatText(panel.size.x)
-                << "\" height=\"" << ToFloatText(panel.size.y)
-                << "\" dockNode=\"" << panel.dockNode
+                << "\" floating=\"" << (panel.floatingWindow ? "true" : "false");
+            if (panel.hasPosition)
+            {
+                output << "\" x=\"" << ToFloatText(panel.position.x)
+                    << "\" y=\"" << ToFloatText(panel.position.y);
+            }
+            if (panel.hasSize)
+            {
+                output << "\" width=\"" << ToFloatText(panel.size.x)
+                    << "\" height=\"" << ToFloatText(panel.size.y);
+            }
+            output << "\" dockNode=\"" << panel.dockNode
                 << "\" returnDockNode=\"" << panel.returnDockNode
                 << "\" />\n";
         }
@@ -494,7 +507,7 @@ namespace
                 << "\" />\n";
         }
 
-        if (layout.editorCamera.hasValue)
+        if (includeCamera && layout.editorCamera.hasValue)
         {
             output << "        <EditorCamera x=\"" << ToFloatText(layout.editorCamera.position.x)
                 << "\" y=\"" << ToFloatText(layout.editorCamera.position.y)
@@ -507,14 +520,14 @@ namespace
                 << "\" />\n";
         }
 
-        output << "    </EditorLayout>\n";
+        output << "    </" << tagName << ">\n";
         return output.str();
     }
 
     //写入编辑器布局到项目文件。
     bool WriteEditorLayoutToProjectFile(const std::filesystem::path& projectFile, const EditorLayoutState& layout)
     {
-        std::string content = RemoveEditorLayoutBlock(ReadTextFile(projectFile));
+        std::string content = RemoveEditorLayoutBlock(ReadTextFile(projectFile), "EditorLayout");
         std::string block = BuildEditorLayoutBlock(layout);
         //GUI 配置块由自定义编辑器面板改写；这里只在它还没有时补一份默认值，
         //绝不覆盖已有内容——否则每次存布局都会把作者调好的值抹回去。
@@ -523,6 +536,13 @@ namespace
             block += BuildEditorGuiConfigBlock(EditorGuiConfigState());
         }
         return InsertBlockIntoProjectRoot(projectFile, content, block);
+    }
+
+    //写入 Play 面板布局到项目文件；只含面板显隐与浮窗状态，停靠树和编辑器相机不参与。
+    bool WriteEditorPlayLayoutToProjectFile(const std::filesystem::path& projectFile, const EditorLayoutState& layout)
+    {
+        std::string content = RemoveEditorLayoutBlock(ReadTextFile(projectFile), "EditorPlayLayout");
+        return InsertBlockIntoProjectRoot(projectFile, content, BuildEditorLayoutBlock(layout, "EditorPlayLayout", false));
     }
 
     //项目名的唯一真源是 .oeproj 的文件基名：csproj、vcxproj 与模块 DLL 名都从它推导，
@@ -719,6 +739,10 @@ bool EditorProject::LoadProjectFile(const std::string& projectFile)
     std::string parsedLastWorld = GetAttribute(rootTag, "lastWorld");
     EditorLayoutState parsedLayout;
     ReadEditorLayout(content, parsedLayout);
+    EditorLayoutState parsedPlayLayout;
+    //空块按「没有 PIE 布局」处理：否则所有面板都不在列表里，会保持编辑态可见
+    bool parsedHasPlayLayout = ReadEditorLayout(content, parsedPlayLayout, "EditorPlayLayout")
+        && !parsedPlayLayout.panels.empty();
     EditorGuiConfigState parsedGuiConfig;
     ReadEditorGuiConfig(content, parsedGuiConfig);
     if (parsedStartupWorld.empty())
@@ -762,6 +786,8 @@ bool EditorProject::LoadProjectFile(const std::string& projectFile)
     currentWorld = openedWorld;
     projectFilePath = ToCleanPath(std::filesystem::absolute(filePath));
     editorLayout = parsedLayout;
+    editorPlayLayout = parsedPlayLayout;
+    hasEditorPlayLayout = parsedHasPlayLayout;
     editorGuiConfig = parsedGuiConfig;
     //读取游戏视图分辨率
     gameViewWidth = 0;
@@ -1108,6 +1134,24 @@ bool EditorProject::SaveEditorLayout(const EditorLayoutState& layout)
     return true;
 }
 
+//保存 Play 期间的面板布局到项目文件
+bool EditorProject::SaveEditorPlayLayout(const EditorLayoutState& layout)
+{
+    if (!HasProject() || projectFilePath.empty()) return false;
+
+    if (!WriteEditorPlayLayoutToProjectFile(InteropText::PathFromUtf8(projectFilePath), layout))
+    {
+        lastError = "Editor play layout save failed: " + projectFilePath;
+        Log::Error(lastError.c_str());
+        return false;
+    }
+
+    editorPlayLayout = layout;
+    hasEditorPlayLayout = true;
+    lastError.clear();
+    return true;
+}
+
 //获取编辑器布局状态
 const EditorGuiConfigState& EditorProject::GetEditorGuiConfig() const
 {
@@ -1204,6 +1248,16 @@ bool EditorProject::WriteEditorGuiConfig(const std::string& projectFile, const E
 const EditorLayoutState& EditorProject::GetEditorLayout() const
 {
     return editorLayout;
+}
+
+const EditorLayoutState& EditorProject::GetEditorPlayLayout() const
+{
+    return editorPlayLayout;
+}
+
+bool EditorProject::HasEditorPlayLayout() const
+{
+    return hasEditorPlayLayout;
 }
 
 const std::string& EditorProject::GetProjectRoot() const

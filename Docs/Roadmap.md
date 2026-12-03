@@ -24,7 +24,5 @@
 
 # Todo
 
-多线程编译C++脚本。  
-
 ProcessInput优化。  
 GPU Instancing 和 Texture2DArray+Index。  

@@ -64,6 +64,9 @@ private:
     std::string currentWorld;
     std::string projectFilePath;
     EditorLayoutState editorLayout;
+    //Play 期间的面板布局：只含显隐、浮窗位置与独立窗口状态，不含停靠树和编辑器相机
+    EditorLayoutState editorPlayLayout;
+    bool hasEditorPlayLayout = false;
     EditorGuiConfigState editorGuiConfig;
     //宽高同时为 0 表示跟随 GamePanel
     int32 gameViewWidth = 0;
@@ -141,6 +144,15 @@ public:
 
     //获取编辑器布局状态
     const EditorLayoutState& GetEditorLayout() const;
+
+    //保存 Play 期间的面板布局到项目文件
+    bool SaveEditorPlayLayout(const EditorLayoutState& layout);
+
+    //获取上次 Play 期间的面板布局
+    const EditorLayoutState& GetEditorPlayLayout() const;
+
+    //判断项目文件里是否已有 Play 布局
+    bool HasEditorPlayLayout() const;
 
     //获取编辑器 GUI 配置；打开项目时从 .oeproj 读入，缺失走默认值
     const EditorGuiConfigState& GetEditorGuiConfig() const;
