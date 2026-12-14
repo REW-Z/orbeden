@@ -229,6 +229,7 @@ namespace
         int32 nextSlot = static_cast<int32>(bindings.textureBindingIndices.size());
         auto textureSlot = [&](const char* name) { return uses(name) ? nextSlot++ : -1; };
         bindings.shadowTextureSlot = textureSlot("u_ShadowMap");
+        bindings.offscreenSlot = textureSlot("u_OffscreenTexture");
         bindings.cameraColorSlot = textureSlot("u_CameraColorTexture");
         bindings.cameraDepthSlot = textureSlot("u_CameraDepthTexture");
         bindings.environmentSlot = textureSlot("u_EnvironmentTexture");
@@ -527,7 +528,22 @@ namespace
                         uploaded.programBindings.emplace(program.id, BuildShaderBindings(backend, program, *shader));
                 }
             }
-            return true;
+            //校验离屏写入与合成顺序
+            uploaded.offscreenHalf = uploaded.passes.front().name == "OffscreenHalf";
+            bool valid = !uploaded.offscreenHalf || uploaded.passes.size() == 2;
+            for (usize i = 0; i < uploaded.passes.size(); ++i)
+            {
+                const auto& pass = uploaded.passes[i];
+                const auto& bindings = uploaded.programBindings.at(pass.shaderProgram.id);
+                valid &= (pass.name == "OffscreenHalf") == (uploaded.offscreenHalf && i == 0);
+                valid &= (bindings.offscreenSlot >= 0) == (uploaded.offscreenHalf && i == 1);
+            }
+            if (valid)
+            {
+                return true;
+            }
+            Log::Error(("Invalid offscreen shader " + shader->name +
+                ": use OffscreenHalf followed by one pass sampling u_OffscreenTexture.").c_str());
         }
 
         DeleteGpuResource(backend, uploaded);
@@ -829,6 +845,7 @@ const GpuShader* GpuResourceManager::GetShader(Shader* shader)
         shader->gpuShader = gpuShader;
     }
 
+    gpuShader->offscreenHalf = uploaded.offscreenHalf;
     gpuShader->passes = std::move(uploaded.passes);
     gpuShader->programBindings = std::move(uploaded.programBindings);
     shader->ClearDirty();

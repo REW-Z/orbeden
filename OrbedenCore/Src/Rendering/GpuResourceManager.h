@@ -79,6 +79,7 @@ struct GpuShaderBindings
     List<uint32> colorBindingIndices;
     List<uint32> floatBindingIndices;
     int32 shadowTextureSlot = -1;
+    int32 offscreenSlot = -1;
     int32 cameraColorSlot = -1;
     int32 cameraDepthSlot = -1;
     int32 environmentSlot = -1;
@@ -120,6 +121,7 @@ public:
     usize storageIndex = static_cast<usize>(-1);
 
     List<GpuShaderPass> passes;
+    bool offscreenHalf = false;
     //按 program 缓存输入布局，材质参数修改不重建布局
     std::unordered_map<uint32, GpuShaderBindings> programBindings;
 

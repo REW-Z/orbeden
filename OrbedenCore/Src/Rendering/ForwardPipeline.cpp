@@ -169,6 +169,12 @@ void ForwardPipeline::InvalidateResourceCaches()
     //释放管线 GPU 资源
     if (backend)
     {
+        for (const auto& entry : offscreenTargets)
+        {
+            backend->DeleteRenderTarget(entry.second);
+        }
+        offscreenTargets.clear();
+        offscreenTexture = {};
         shadows.Shutdown();
         shadows.Initialize(backend);
         DeleteGpuMesh(backend, skyboxMesh);
@@ -210,6 +216,20 @@ void ForwardPipeline::Shutdown()
 void ForwardPipeline::PrepareFrame(const RenderScene& scene, GpuResourceManager& gpuResourceManager)
 {
     if (!backend) return;
+    //回收所有相机都不再使用的尺寸
+    std::erase_if(offscreenTargets, [&](const auto& entry)
+    {
+        for (const RenderCamera& camera : scene.cameras)
+        {
+            if (entry.first.first == (camera.viewportWidth + 1) / 2 &&
+                entry.first.second == (camera.viewportHeight + 1) / 2)
+            {
+                return false;
+            }
+        }
+        backend->DeleteRenderTarget(entry.second);
+        return true;
+    });
     GeometryExpander::ReleaseDestroyedMeshCaches();
     LoadBuiltinShaders();
     if (staticBatchesReady == false)
@@ -688,6 +708,42 @@ bool ForwardPipeline::ExecuteUniformBatch(const DrawBatch& batch, const RenderSc
     GpuResourceManager& gpuResourceManager, const RenderDirectionalLight* mainLight, bool cameraTexturesReady,
     const GpuMaterial& material, std::unordered_set<uint32>& configuredPrograms)
 {
+    //按需分配半分辨率线性 HDR 目标
+    RenderPassDesc halfPass;
+    RenderPassDesc scenePass;
+    if (material.shader->offscreenHalf)
+    {
+        halfPass.width = (camera.viewportWidth + 1) / 2;
+        halfPass.height = (camera.viewportHeight + 1) / 2;
+        halfPass.reversedDepth = camera.reversedDepth;
+        halfPass.clearMode = ClearMode::ColorOnly;
+        halfPass.clearColor = { 0, 0, 0, 0 };
+        auto& target = offscreenTargets[{ halfPass.width, halfPass.height }];
+        if (!target.IsValid())
+        {
+            GpuRenderTargetDesc desc;
+            desc.width = halfPass.width;
+            desc.height = halfPass.height;
+            desc.format = GpuRenderTargetFormat::RGBA16F;
+            desc.colorOnly = true;
+            desc.linearColorFilter = true;
+            target = backend->CreateRenderTarget(desc);
+            if (!target.IsValid())
+            {
+                ++batchStats.invalidResources;
+                Log::Error("ForwardPipeline failed to allocate OffscreenHalf.");
+                return false;
+            }
+        }
+        halfPass.renderTarget = target;
+        offscreenTexture = backend->GetRenderTargetColorTexture(target);
+        scenePass.width = camera.viewportWidth;
+        scenePass.height = camera.viewportHeight;
+        scenePass.reversedDepth = camera.reversedDepth;
+        scenePass.clearMode = ClearMode::None;
+        scenePass.renderTarget = camera.renderTarget;
+    }
+
     bool drew = false;
     for (uint32 itemIndex : batch.items)
     {
@@ -703,7 +759,10 @@ bool ForwardPipeline::ExecuteUniformBatch(const DrawBatch& batch, const RenderSc
         //同一对象依次完成全部 Pass 再进入下一个对象，保持既有 Pass 顺序语义
         for (const GpuShaderPass& shaderPass : material.shader->passes)
         {
-            if (!shaderPass.shaderProgram.IsValid()) continue;
+            if (!shaderPass.shaderProgram.IsValid())
+            {
+                continue;
+            }
 
             if (!BindDrawState(batch, scene, camera, mainLight, cameraTexturesReady, material,
                 shaderPass.shaderProgram.id, configuredPrograms))
@@ -718,13 +777,38 @@ bool ForwardPipeline::ExecuteUniformBatch(const DrawBatch& batch, const RenderSc
                 if (!backend->BindDrawParameters(parameters, uploadedBytes))
                 {
                     ++batchStats.invalidResources;
+                    if (material.shader->offscreenHalf)
+                    {
+                        break;
+                    }
                     continue;
                 }
                 batchStats.uploadedBytes += uploadedBytes;
             }
+            //切换离屏附件并应用合成阶段的独立绘制状态
+            bool writeOffscreen = material.shader->offscreenHalf && &shaderPass == &material.shader->passes.front();
+            if (material.shader->offscreenHalf)
+            {
+                auto& state = backend->GetPipelineState();
+                bool opaque = batch.key.queue == DrawQueue::Opaque;
+                state.depthTest = !writeOffscreen && ConvertPassToggleToBool(shaderPass.state.depthTest, true);
+                state.depthWrite = !writeOffscreen && ConvertPassToggleToBool(shaderPass.state.depthWrite, opaque);
+                state.blend = !writeOffscreen && ConvertPassToggleToBool(shaderPass.state.blend, !opaque);
+                state.cull = ConvertCullModeForBackend(shaderPass.state.cull);
+                if (writeOffscreen)
+                {
+                    backend->EndPass();
+                    backend->BeginPass(halfPass);
+                }
+            }
             backend->GetParameters().SetMatrix4("u_Model", item.model);
             backend->BindVertexInput(mesh->vertexInput);
             backend->DrawIndexed(item.indexStart, item.indexCount);
+            if (writeOffscreen)
+            {
+                backend->EndPass();
+                backend->BeginPass(scenePass);
+            }
             ++batchStats.ordinaryDraws;
             drew = true;
         }
@@ -1020,6 +1104,11 @@ bool ForwardPipeline::BindDrawState(const DrawBatch& batch, const RenderScene& s
         backend->BindTexture(static_cast<uint32>(bindings.atmosphereReflectionSlot), skyReflection);
     }
     bool useCameraTextures = batch.key.queue == DrawQueue::Refraction && cameraTexturesReady;
+    if (bindings.offscreenSlot >= 0)
+    {
+        parameters.SetInt("u_OffscreenTexture", bindings.offscreenSlot);
+        backend->BindTexture(static_cast<uint32>(bindings.offscreenSlot), offscreenTexture);
+    }
     if (bindings.cameraColorSlot >= 0)
     {
         parameters.SetInt("u_CameraColorTexture", bindings.cameraColorSlot);

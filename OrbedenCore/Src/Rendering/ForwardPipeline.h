@@ -18,6 +18,10 @@ class ForwardPipeline
 private:
     //后端接口，用于创建资源并提交绘制命令。
     RenderBackend* backend = nullptr;
+    //按像素尺寸复用相机间的临时颜色目标
+    std::map<std::pair<int32, int32>, GpuRenderTargetID> offscreenTargets;
+    GpuTextureID offscreenTexture;
+
     //当前队列已提交的材质参数与纹理
     const GpuMaterial* boundMaterial = nullptr;
     uint64 boundMaterialRevision = 0;
