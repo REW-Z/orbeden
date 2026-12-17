@@ -271,6 +271,16 @@ void OpenGLRenderBackend::Shutdown()
     for (const auto& [id, capacity] : vertexBufferCapacities) glDeleteBuffers(1, &id);
     for (const auto& [id, capacity] : indexBufferCapacities) glDeleteBuffers(1, &id);
     while (!programUniforms.empty()) DeleteShaderProgram({ programUniforms.begin()->first });
+    for (auto& [owner, buffer] : indirectBuffers)
+    {
+        glDeleteBuffers(1, &buffer);
+    }
+    indirectBuffers.clear();
+    for (auto& [source, program] : computePrograms)
+    {
+        glDeleteProgram(program);
+    }
+    computePrograms.clear();
     if (drawParameterBuffer)
     {
         glDeleteBuffers(1, &drawParameterBuffer);
@@ -307,6 +317,16 @@ void OpenGLRenderBackend::Shutdown()
 
 void OpenGLRenderBackend::BeginFrame()
 {
+    //回收失去引用的间接缓冲
+    std::erase_if(indirectBuffers, [](auto& entry)
+    {
+        if (!entry.first.expired())
+        {
+            return false;
+        }
+        glDeleteBuffers(1, &entry.second);
+        return true;
+    });
     GetPipelineState().blendMode = BlendMode::Alpha;
 }
 
@@ -1219,6 +1239,94 @@ bool OpenGLRenderBackend::ValidateInstancedRange(uint32 indexStart, uint32 index
         return false;
     }
 
+    return true;
+}
+
+//更新帧头并让计算结果直接驱动索引绘制
+bool OpenGLRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header)
+{
+    if (!batch || !currentUniforms || !currentUniforms->storageDrawParameters || header.size() != batch->headerWords
+        || batch->bytes > storageInstanceCapacity * sizeof(DrawParameterData))
+    {
+        return false;
+    }
+
+    //缓存计算管线
+    auto [item, created] = computePrograms.try_emplace(batch->source, 0);
+    if (created)
+    {
+        GLuint shader = CompileShader(GL_COMPUTE_SHADER, batch->source.c_str());
+        if (!shader)
+        {
+            return false;
+        }
+        GLuint program = glCreateProgram();
+        glAttachShader(program, shader);
+        glLinkProgram(program);
+        glDeleteShader(shader);
+        GLint linked = 0;
+        glGetProgramiv(program, GL_LINK_STATUS, &linked);
+        if (!linked)
+        {
+            Log::Error(GetProgramLog(program).c_str());
+            glDeleteProgram(program);
+            return false;
+        }
+        //将计算阶段唯一的存储块绑定到绘制共享槽
+        GLint blocks = 0;
+        glGetProgramInterfaceiv(program, GL_SHADER_STORAGE_BLOCK, GL_ACTIVE_RESOURCES, &blocks);
+        if (blocks != 1)
+        {
+            glDeleteProgram(program);
+            Log::Error("Indirect compute requires one storage block.");
+            return false;
+        }
+        glShaderStorageBlockBinding(program, 0, 1);
+        item->second = program;
+    }
+    if (!item->second)
+    {
+        return false;
+    }
+
+    //初始化常驻输入和输出空间
+    GLuint& buffer = indirectBuffers[batch];
+    {
+        PROFILE("Render/Indirect/Upload");
+        if (!buffer)
+        {
+            glGenBuffers(1, &buffer);
+            glBindBuffer(GL_SHADER_STORAGE_BUFFER, buffer);
+            glBufferData(GL_SHADER_STORAGE_BUFFER, batch->bytes, nullptr, GL_DYNAMIC_COPY);
+            if (!batch->data.empty())
+            {
+                glBufferSubData(GL_SHADER_STORAGE_BUFFER, header.size_bytes(), batch->data.size() * 4, batch->data.data());
+            }
+        }
+
+        glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 1, buffer);
+        glBufferSubData(GL_SHADER_STORAGE_BUFFER, 0, header.size_bytes(), header.data());
+    }
+
+    //提交本帧计算并同步命令和顶点读取
+    {
+        PROFILE("Render/Indirect/Compute");
+        glUseProgram(item->second);
+        glDispatchCompute(batch->groupsX, batch->groupsY, batch->groupsZ);
+        glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_COMMAND_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
+    }
+
+    //提交间接索引绘制
+    {
+        PROFILE("Render/Indirect/DrawIndexed");
+        glUseProgram(currentShaderProgram.id);
+        ApplyDrawState();
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, buffer);
+        GLenum mode = GetPipelineState().topology == PrimitiveTopology::Lines ? GL_LINES : GL_TRIANGLES;
+        glMultiDrawElementsIndirect(mode, GL_UNSIGNED_INT, nullptr, batch->commandCount, 0);
+        glBindBuffer(GL_DRAW_INDIRECT_BUFFER, 0);
+        Profiler::RecordDrawCall();
+    }
     return true;
 }
 

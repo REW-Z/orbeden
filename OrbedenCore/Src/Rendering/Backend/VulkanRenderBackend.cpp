@@ -16,6 +16,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <map>
 #include <stdexcept>
 #include <unordered_set>
 
@@ -111,6 +112,7 @@ struct VulkanRenderBackend::State
     };
     struct Program
     {
+        VkPipeline computePipeline = VK_NULL_HANDLE;
         struct ParameterBinding
         {
             uint32 offset = 0, size = 0;
@@ -199,6 +201,7 @@ struct VulkanRenderBackend::State
     VkDevice device = VK_NULL_HANDLE;
     VkQueue queue = VK_NULL_HANDLE;
     uint32 queueFamily = 0;
+    bool computeSupported = false;
     uint32 timestampValidBits = 0;
     VkPhysicalDeviceProperties properties = {};
     float32 maximumAnisotropy = 1.0f;
@@ -237,6 +240,8 @@ struct VulkanRenderBackend::State
     std::unordered_map<uint32, Target> targets;
     std::unordered_map<uint32, VertexInput> inputs;
     std::unordered_map<uint32, Program> programs;
+    std::unordered_map<std::string, uint32> computePrograms;
+    std::map<std::weak_ptr<const IndirectBatch>, Buffer, std::owner_less<>> indirectBuffers;
     std::unordered_map<uint32, uint32> textures;
     uint32 whiteTexture = 0, blackCube = 0;
 
@@ -871,6 +876,10 @@ struct VulkanRenderBackend::State
         module(program.compiled.fragment, program.fragment);
         constexpr VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
         List<VkDescriptorSetLayoutBinding> bindings;
+        if (!program.compiled.compute.empty())
+        {
+            bindings.push_back({ 31, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr });
+        }
         if (program.compiled.parameterSize) bindings.push_back({ 0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, 1, stages, nullptr });
         for (const auto& sampler : program.compiled.samplers) bindings.push_back({ sampler.binding, VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, stages, nullptr });
         if (program.compiled.storageDrawParameters) bindings.push_back({ DrawParameterBinding, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC, 1, stages, nullptr });
@@ -880,6 +889,25 @@ struct VulkanRenderBackend::State
         Check(vkCreateDescriptorSetLayout(device, &descriptors, nullptr, &program.descriptors), "vkCreateDescriptorSetLayout");
         VkPipelineLayoutCreateInfo layout = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; layout.setLayoutCount = 1; layout.pSetLayouts = &program.descriptors;
         Check(vkCreatePipelineLayout(device, &layout, nullptr, &program.layout), "vkCreatePipelineLayout");
+        //创建单存储块计算管线
+        if (!program.compiled.compute.empty())
+        {
+            VkShaderModule compute = VK_NULL_HANDLE;
+            module(program.compiled.compute, compute);
+            VkComputePipelineCreateInfo info = { VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO };
+            info.layout = program.layout;
+            info.stage = { VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO };
+            info.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT;
+            info.stage.module = compute;
+            info.stage.pName = "main";
+            VkResult result = vkCreateComputePipelines(device, VK_NULL_HANDLE, 1, &info, nullptr, &program.computePipeline);
+            vkDestroyShaderModule(device, compute, nullptr);
+            if (result != VK_SUCCESS)
+            {
+                DestroyProgram(std::move(program));
+                Check(result, "vkCreateComputePipelines");
+            }
+        }
         uint32 id = nextId++;
         programs.emplace(id, std::move(program));
         return id;
@@ -888,6 +916,10 @@ struct VulkanRenderBackend::State
     //释放着色器模块与管线
     void DestroyProgram(Program program)
     {
+        if (program.computePipeline)
+        {
+            vkDestroyPipeline(device, program.computePipeline, nullptr);
+        }
         for (auto& [key, pipeline] : program.pipelines) vkDestroyPipeline(device, pipeline, nullptr);
         if (program.vertex) vkDestroyShaderModule(device, program.vertex, nullptr);
         if (program.fragment) vkDestroyShaderModule(device, program.fragment, nullptr);
@@ -902,7 +934,7 @@ struct VulkanRenderBackend::State
     //获取当前固定功能状态对应的图形管线
     VkPipeline GetGraphicsPipeline(Program& program, const GpuVertexInputDesc& input);
     //提交索引图元
-    void Draw(uint32 indexStart, uint32 indexCount, uint32 instanceCount);
+    void Draw(uint32 indexStart, uint32 indexCount, uint32 instanceCount, uint32 commandsCount = 0);
 };
 
 //创建后端状态
@@ -953,13 +985,18 @@ bool VulkanRenderBackend::Initialize(IWindow* window)
             {
                 VkBool32 present;
                 Check(vkGetPhysicalDeviceSurfaceSupportKHR(candidate, family, s.surfaces.at(0).handle, &present), "vkGetPhysicalDeviceSurfaceSupportKHR");
-                if (!present || !(families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT)) continue;
+                if (!present || !(families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT))
+                {
+                    continue;
+                }
+                bool compute = (families[family].queueFlags & VK_QUEUE_COMPUTE_BIT) != 0;
                 int32 score = properties.deviceType == VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU ? 2 : 1;
-                if (score > bestScore)
+                if (score > bestScore || (score == bestScore && compute && !s.computeSupported))
                 {
                     bestScore = score;
                     s.physical = candidate;
                     s.queueFamily = family;
+                    s.computeSupported = compute;
                     s.properties = properties;
                     s.timestampValidBits = families[family].timestampValidBits;
                     s.maximumAnisotropy = features.features.samplerAnisotropy ? properties.limits.maxSamplerAnisotropy : 1.0f;
@@ -1038,6 +1075,10 @@ void VulkanRenderBackend::Shutdown()
         for (auto& buffer : s.bufferCache) s.DestroyBuffer(std::move(buffer));
         for (auto& image : s.imageCache) s.DestroyImage(image);
         for (auto& [id, program] : s.programs) { s.DestroyProgram(std::move(program)); ReleaseShaderParameters({ id }); }
+        for (auto& [owner, buffer] : s.indirectBuffers)
+        {
+            s.DestroyBuffer(std::move(buffer));
+        }
         for (auto& [id, buffer] : s.buffers) s.DestroyBuffer(buffer);
         for (auto& [id, image] : s.images) s.DestroyImage(image);
         for (auto& [id, surface] : s.surfaces)
@@ -1169,6 +1210,16 @@ void VulkanRenderBackend::BeginFrame()
 
     //初始化本帧绑定状态
     s.recording = true;
+    //延迟回收已替换的计算缓冲
+    std::erase_if(s.indirectBuffers, [&s](auto& item)
+    {
+        if (!item.first.expired())
+        {
+            return false;
+        }
+        s.RetireBuffer(item.second);
+        return true;
+    });
     s.commandsPending = false;
     s.drawBindings = {};
     GetPipelineState() = {};
@@ -2029,7 +2080,7 @@ VkPipeline VulkanRenderBackend::State::GetGraphicsPipeline(Program& program, con
 }
 
 //提交索引图元
-void VulkanRenderBackend::State::Draw(uint32 indexStart, uint32 indexCount, uint32 instanceCount)
+void VulkanRenderBackend::State::Draw(uint32 indexStart, uint32 indexCount, uint32 instanceCount, uint32 commandsCount)
 {
     if (!indexCount || !instanceCount || !passActive) return;
     if (!programBinding || !inputBinding || !inputBinding->vertices || !inputBinding->indices) return;
@@ -2099,8 +2150,132 @@ void VulkanRenderBackend::State::Draw(uint32 indexStart, uint32 indexCount, uint
         vkCmdBindIndexBuffer(commands, indices.handle, indices.offset, VK_INDEX_TYPE_UINT32);
         drawBindings.indexBuffer = indices.handle; drawBindings.indexOffset = indices.offset;
     }
+    //逐条提交间接命令
+    if (commandsCount)
+    {
+        for (uint32 i = 0; i < commandsCount; ++i)
+        {
+            vkCmdDrawIndexedIndirect(commands, program.drawParameterData.handle, i * sizeof(VkDrawIndexedIndirectCommand),
+                1, sizeof(VkDrawIndexedIndirectCommand));
+            Profiler::RecordDrawCall();
+        }
+        return;
+    }
     vkCmdDrawIndexed(commands, indexCount, instanceCount, indexStart, 0, 0);
     Profiler::RecordDrawCall();
+}
+
+//更新计算缓冲并把命令与存储数据交给图形阶段
+bool VulkanRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header)
+{
+    auto& s = *state;
+    if (!s.computeSupported || !batch || !s.programBinding || !s.programBinding->compiled.storageDrawParameters || header.size() != batch->headerWords
+        || batch->bytes > s.properties.limits.maxStorageBufferRange)
+    {
+        return false;
+    }
+
+    //按源码缓存计算管线
+    auto [entry, created] = s.computePrograms.try_emplace(batch->source, 0);
+    if (created)
+    {
+        CompiledShader compiled;
+        std::string error;
+        if (!ShaderCompiler::CompileCompute(batch->source.c_str(), compiled, error)
+            || compiled.parameterSize || !compiled.samplers.empty())
+        {
+            Log::Error(("Compute requires a single storage block: " + error).c_str());
+            return false;
+        }
+        entry->second = s.CreateProgram(std::move(compiled));
+    }
+    if (!entry->second)
+    {
+        return false;
+    }
+    auto& program = s.programs.at(entry->second);
+    s.PauseRendering();
+    auto& buffer = s.indirectBuffers[batch];
+    VkCommandBuffer commands = s.RecordCommands();
+
+    //同步当前缓冲前后两次访问
+    auto barrier = [&](VkPipelineStageFlags2 from, VkAccessFlags2 writes, VkPipelineStageFlags2 to, VkAccessFlags2 reads)
+    {
+        VkBufferMemoryBarrier2 memory = { VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2 };
+        memory.srcStageMask = from;
+        memory.srcAccessMask = writes;
+        memory.dstStageMask = to;
+        memory.dstAccessMask = reads;
+        memory.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        memory.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        memory.buffer = buffer.handle;
+        memory.size = VK_WHOLE_SIZE;
+        VkDependencyInfo info = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO };
+        info.bufferMemoryBarrierCount = 1;
+        info.pBufferMemoryBarriers = &memory;
+        vkCmdPipelineBarrier2(commands, &info);
+    };
+
+    //按需上传常驻数据并更新帧头
+    auto copy = [&](const void* data, VkDeviceSize size, VkDeviceSize offset)
+    {
+        auto upload = s.Upload(data, size);
+        VkBufferCopy region{ upload.offset, offset, size };
+        vkCmdCopyBuffer(commands, upload.handle, buffer.handle, 1, &region);
+    };
+    {
+        PROFILE("Render/Indirect/Upload");
+        if (!buffer.handle)
+        {
+            buffer = s.AllocateBuffer(batch->bytes, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_TRANSFER_DST_BIT
+                | VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT, false);
+            buffer.capacity = batch->bytes;
+            if (!batch->data.empty())
+            {
+                copy(batch->data.data(), batch->data.size() * 4, header.size_bytes());
+            }
+        }
+        else
+        {
+            barrier(VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_TRANSFER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+                VK_ACCESS_2_TRANSFER_WRITE_BIT | VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
+        }
+        copy(header.data(), header.size_bytes(), 0);
+        barrier(VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT,
+            VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
+    }
+    ProfileGpuStage("Render/GpuStage/IndirectPrepare");
+
+    //绑定存储块并执行计算
+    {
+        PROFILE("Render/Indirect/Compute");
+        VkDescriptorSet set = s.AllocateDescriptors(program.descriptors);
+        VkDescriptorBufferInfo storage{ buffer.handle, 0, batch->bytes };
+        VkWriteDescriptorSet write = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
+        write.dstSet = set;
+        write.dstBinding = 31;
+        write.descriptorCount = 1;
+        write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        write.pBufferInfo = &storage;
+        vkUpdateDescriptorSets(s.device, 1, &write, 0, nullptr);
+        vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, program.computePipeline);
+        vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, program.layout, 0, 1, &set, 0, nullptr);
+        vkCmdDispatch(commands, batch->groupsX, batch->groupsY, batch->groupsZ);
+        barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_TRANSFER_BIT,
+            VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+            VK_ACCESS_2_INDIRECT_COMMAND_READ_BIT | VK_ACCESS_2_SHADER_READ_BIT);
+    }
+    ProfileGpuStage("Render/GpuStage/IndirectCompute");
+
+    //提交间接索引绘制
+    {
+        PROFILE("Render/Indirect/DrawIndexed");
+        s.programBinding->drawParameterData = buffer;
+        s.Draw(0, 1, 1, batch->commandCount);
+    }
+    return true;
 }
 
 //绘制索引图元

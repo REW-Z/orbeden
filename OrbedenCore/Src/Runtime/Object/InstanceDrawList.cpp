@@ -2,9 +2,11 @@
 
 #include "Log/Log.h"
 #include "Rendering/RenderSystem.h"
+#include "Rendering/Backend/RenderBackend.h"
 #include "Runtime/Object/Shader.h"
 #include "Runtime/World.h"
 
+#include <algorithm>
 #include <cmath>
 
 OBJECT_TYPE_IMPLEMENT(InstanceDrawList, Object)
@@ -54,6 +56,7 @@ bool InstanceDrawList::Configure(Mesh* targetMesh, uint32 targetSubMeshIndex, Ma
     options = drawOptions;
     drawQueue = targetMaterial->GetDrawQueue();
     drawSubQueue = targetMaterial->drawSubQueue;
+    indirect.reset();
     return true;
 }
 
@@ -118,9 +121,72 @@ bool InstanceDrawList::Submit()
         GetObjectId(), drawParameters, drawQueue, drawSubQueue, true);
 }
 
+//配置计算与绘制共用的存储区
+bool InstanceDrawList::ConfigureIndirect(const std::string& source, uint32 headerWords, uint32 commandCount,
+    uint32 outputWords, uint32 groupsX, uint32 groupsY, uint32 groupsZ)
+{
+    uint64 bytes = (static_cast<uint64>(headerWords) + outputWords) * 4;
+    if (source.empty() || !mesh.Get() || !material.Get() || !commandCount || commandCount > headerWords / 5
+        || bytes > UINT32_MAX || !groupsX || !groupsY || !groupsZ || std::max({ groupsX, groupsY, groupsZ }) > 65535)
+    {
+        return false;
+    }
+    indirect = std::make_shared<IndirectBatch>();
+    indirect->source = source;
+    indirect->headerWords = headerWords;
+    indirect->commandCount = commandCount;
+    indirect->groupsX = groupsX;
+    indirect->groupsY = groupsY;
+    indirect->groupsZ = groupsZ;
+    indirect->bytes = static_cast<uint32>(bytes);
+    return true;
+}
+
+//替换输入并保留已提交快照
+bool InstanceDrawList::SetIndirectData(const float32* data, int32 count)
+{
+    if (!indirect || count < 0 || (count && !data))
+    {
+        return false;
+    }
+    uint64 bytes = indirect->bytes - indirect->data.size() * 4 + static_cast<uint64>(count) * 4;
+    if (bytes > UINT32_MAX)
+    {
+        return false;
+    }
+    auto next = std::make_shared<IndirectBatch>();
+    next->source = indirect->source;
+    next->headerWords = indirect->headerWords;
+    next->commandCount = indirect->commandCount;
+    next->groupsX = indirect->groupsX;
+    next->groupsY = indirect->groupsY;
+    next->groupsZ = indirect->groupsZ;
+    next->bytes = static_cast<uint32>(bytes);
+    if (count)
+    {
+        next->data.assign(data, data + count);
+    }
+    indirect = std::move(next);
+    return true;
+}
+
+//提交帧头和常驻数据引用
+bool InstanceDrawList::SubmitIndirect(const float32* data, int32 count)
+{
+    RenderSystem* renderer = RenderSystem::Current();
+    World* owner = GetWorld() ? GetWorld() : World::CurrentWorld();
+    if (!renderer || !owner || !indirect || !data || count < 0 || static_cast<uint32>(count) != indirect->headerWords)
+    {
+        return false;
+    }
+    return renderer->SubmitInstances(*owner, options, mesh.Get(), subMeshIndex, material.Get(), {}, GetObjectId(),
+        { data, static_cast<usize>(count) }, drawQueue, drawSubQueue, false, indirect);
+}
+
 //清空对象内实例
 void InstanceDrawList::Clear()
 {
+    indirect.reset();
     instances.clear();
     drawParameters.clear();
 }

@@ -27124,6 +27124,174 @@
       "EnumValues": []
     },
     {
+      "Name": "IndirectBatch",
+      "QualifiedName": "IndirectBatch",
+      "BaseName": "",
+      "Kind": "struct",
+      "EnumBase": "int32",
+      "IsExported": false,
+      "Include": "Rendering/Backend/RenderBackend.h",
+      "IsObject": false,
+      "IsAbstract": false,
+      "IsUnique": false,
+      "IsFinal": false,
+      "Members": [
+        {
+          "Name": "source",
+          "Type": "std::string",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "data",
+          "Type": "List\u003Cfloat32\u003E",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "headerWords",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "commandCount",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "groupsX",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "groupsY",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "groupsZ",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "bytes",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        }
+      ],
+      "EnumValues": []
+    },
+    {
       "Name": "Input",
       "QualifiedName": "Input",
       "BaseName": "",
@@ -28343,6 +28511,25 @@
           "Parameters": []
         },
         {
+          "Name": "indirect",
+          "Type": "std::shared_ptr\u003CIndirectBatch\u003E",
+          "Access": "private",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
           "Name": "drawQueue",
           "Type": "DrawQueue",
           "Access": "public",
@@ -28520,6 +28707,121 @@
           "Parameters": []
         },
         {
+          "Name": "ConfigureIndirect",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "source",
+              "Type": "const std::string\u0026",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "headerWords",
+              "Type": "uint32",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "commandCount",
+              "Type": "uint32",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "outputWords",
+              "Type": "uint32",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "groupsX",
+              "Type": "uint32",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "groupsY",
+              "Type": "uint32",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "groupsZ",
+              "Type": "uint32",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "SetIndirectData",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "data",
+          "Count": "count",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "data",
+              "Type": "const float32*",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "count",
+              "Type": "int32",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "SubmitIndirect",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "data",
+          "Count": "count",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "data",
+              "Type": "const float32*",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "count",
+              "Type": "int32",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
           "Name": "Clear",
           "Type": "void",
           "Access": "public",
@@ -28646,6 +28948,44 @@
       "IsUnique": false,
       "IsFinal": false,
       "Members": [
+        {
+          "Name": "indirect",
+          "Type": "std::shared_ptr\u003Cconst IndirectBatch\u003E",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "indirectHeader",
+          "Type": "List\u003Cfloat32\u003E",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
         {
           "Name": "sourceObjectId",
           "Type": "int32",
@@ -32884,6 +33224,44 @@
           "Parameters": []
         },
         {
+          "Name": "computePrograms",
+          "Type": "std::unordered_map\u003Cstd::string,uint32\u003E",
+          "Access": "private",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "indirectBuffers",
+          "Type": "std::map\u003Cstd::weak_ptr\u003Cconst IndirectBatch\u003E,uint32,std::owner_less\u003C\u003E\u003E",
+          "Access": "private",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
           "Name": "drawParameterBuffer",
           "Type": "uint32",
           "Access": "private",
@@ -34688,6 +35066,36 @@
             {
               "Name": "indexCount",
               "Type": "uint32",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "DispatchAndDrawIndexed",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "batch",
+              "Type": "const std::shared_ptr\u003Cconst IndirectBatch\u003E\u0026",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "header",
+              "Type": "std::span\u003Cconst float32\u003E",
               "DefaultValue": ""
             }
           ]
@@ -54763,6 +55171,36 @@
           ]
         },
         {
+          "Name": "DispatchAndDrawIndexed",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "batch",
+              "Type": "const std::shared_ptr\u003Cconst IndirectBatch\u003E\u0026",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "header",
+              "Type": "std::span\u003Cconst float32\u003E",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
           "Name": "DrawIndexedInstanced",
           "Type": "void",
           "Access": "public",
@@ -59596,6 +60034,11 @@
               "Name": "unitRotations",
               "Type": "bool",
               "DefaultValue": "false"
+            },
+            {
+              "Name": "indirect",
+              "Type": "std::shared_ptr\u003Cconst IndirectBatch\u003E",
+              "DefaultValue": "{}"
             }
           ]
         },
@@ -83293,6 +83736,36 @@
             {
               "Name": "indexCount",
               "Type": "uint32",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "DispatchAndDrawIndexed",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "batch",
+              "Type": "const std::shared_ptr\u003Cconst IndirectBatch\u003E\u0026",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "header",
+              "Type": "std::span\u003Cconst float32\u003E",
               "DefaultValue": ""
             }
           ]

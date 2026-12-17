@@ -575,6 +575,56 @@
           ]
         },
         {
+          "Name": "ConfigureIndirect",
+          "Doc": "\u914D\u7F6E\u8BA1\u7B97\u7740\u8272\u5668\u3001\u5E27\u5934\u5B57\u6570\u3001\u7D22\u5F15\u547D\u4EE4\u6570\u3001\u8F93\u51FA\u5B57\u6570\u53CA\u5DE5\u4F5C\u7EC4\u6570\u91CF\u3002\u8BA1\u7B97\u9636\u6BB5\u4F7F\u7528\u5355\u4E2A std430 \u5B58\u50A8\u5757\u3002",
+          "IsMethod": true,
+          "IsStatic": false,
+          "Property": "",
+          "Type": "bool",
+          "Serialize": false,
+          "Changed": "",
+          "Parameters": [
+            {
+              "Name": "source",
+              "Type": "const std::string\u0026",
+              "Default": ""
+            },
+            {
+              "Name": "headerWords",
+              "Type": "uint32",
+              "Default": ""
+            },
+            {
+              "Name": "commandCount",
+              "Type": "uint32",
+              "Default": ""
+            },
+            {
+              "Name": "outputWords",
+              "Type": "uint32",
+              "Default": ""
+            },
+            {
+              "Name": "groupsX",
+              "Type": "uint32",
+              "Default": ""
+            },
+            {
+              "Name": "groupsY",
+              "Type": "uint32",
+              "Default": ""
+            },
+            {
+              "Name": "groupsZ",
+              "Type": "uint32",
+              "Default": ""
+            }
+          ],
+          "Arities": [
+            7
+          ]
+        },
+        {
           "Name": "GetInstanceCount",
           "Doc": "\u8BFB\u53D6\u5F53\u524D\u5B9E\u4F8B\u6570\u91CF\u3002",
           "IsMethod": true,
@@ -591,6 +641,31 @@
         {
           "Name": "SetDrawParameters",
           "Doc": "\u6309\u5B9E\u4F8B\u987A\u5E8F\u8BBE\u7F6E\u7740\u8272\u53C2\u6570\uFF0C\u6BCF\u5B9E\u4F8B 32 \u4E2A float\u3002\u7A7A\u7F13\u51B2\u6E05\u9664\u53C2\u6570\uFF0C\u5931\u8D25\u65F6\u4FDD\u7559\u65E7\u503C\u3002",
+          "IsMethod": true,
+          "IsStatic": false,
+          "Property": "",
+          "Type": "bool",
+          "Serialize": false,
+          "Changed": "",
+          "Parameters": [
+            {
+              "Name": "data",
+              "Type": "const float32*",
+              "Default": ""
+            },
+            {
+              "Name": "count",
+              "Type": "int32",
+              "Default": ""
+            }
+          ],
+          "Arities": [
+            2
+          ]
+        },
+        {
+          "Name": "SetIndirectData",
+          "Doc": "\u66FF\u6362\u5E27\u5934\u4E4B\u540E\u7684\u5E38\u9A7B\u8F93\u5165\uFF0C\u5355\u4F4D\u4E3A\u56DB\u5B57\u8282\u539F\u59CB\u5B57\u3002",
           "IsMethod": true,
           "IsStatic": false,
           "Property": "",
@@ -650,6 +725,31 @@
           "Parameters": [],
           "Arities": [
             0
+          ]
+        },
+        {
+          "Name": "SubmitIndirect",
+          "Doc": "\u63D0\u4EA4\u8BA1\u7B97\u548C\u7ED8\u5236\u3002\u5E27\u5934\u4ECE\u7B2C\u96F6\u5B57\u5F00\u59CB\u8FDE\u7EED\u653E\u7F6E\u4E94\u5B57\u7D22\u5F15\u7ED8\u5236\u547D\u4EE4\uFF0C\u9996\u5B9E\u4F8B\u5FC5\u987B\u4E3A\u96F6\u3002",
+          "IsMethod": true,
+          "IsStatic": false,
+          "Property": "",
+          "Type": "bool",
+          "Serialize": false,
+          "Changed": "",
+          "Parameters": [
+            {
+              "Name": "data",
+              "Type": "const float32*",
+              "Default": ""
+            },
+            {
+              "Name": "count",
+              "Type": "int32",
+              "Default": ""
+            }
+          ],
+          "Arities": [
+            2
           ]
         },
         {

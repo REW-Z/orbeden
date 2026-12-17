@@ -1519,7 +1519,7 @@ internal static class GeneratedBindingRegistration
         NativeBindingRuntime.Register(typeof(global::Orbeden.Component), "Component", 3730866753121215061UL, null);
         NativeBindingRuntime.Register(typeof(global::Orbeden.Ens), "Ens", 17390094485895889474UL, (ens, pointer) => new global::Orbeden.Ens(pointer));
         NativeBindingRuntime.Register(typeof(global::Orbeden.Font), "Font", 8904294447050588615UL, (ens, pointer) => new global::Orbeden.Font(pointer));
-        NativeBindingRuntime.Register(typeof(global::Orbeden.InstanceDrawList), "InstanceDrawList", 6325199909672712191UL, (ens, pointer) => new global::Orbeden.InstanceDrawList(pointer));
+        NativeBindingRuntime.Register(typeof(global::Orbeden.InstanceDrawList), "InstanceDrawList", 7809591720552457381UL, (ens, pointer) => new global::Orbeden.InstanceDrawList(pointer));
         NativeBindingRuntime.Register(typeof(global::Orbeden.Material), "Material", 10124473645180690159UL, (ens, pointer) => new global::Orbeden.Material(pointer));
         NativeBindingRuntime.Register(typeof(global::Orbeden.Mesh), "Mesh", 10408349486667592532UL, (ens, pointer) => new global::Orbeden.Mesh(pointer));
         NativeBindingRuntime.Register(typeof(global::Orbeden.Shader), "Shader", 15080754076493160853UL, (ens, pointer) => new global::Orbeden.Shader(pointer));
@@ -2659,10 +2659,23 @@ public unsafe partial class InstanceDrawList : global::Orbeden.Object
         return result != 0;
         }
     }
+    public bool @ConfigureIndirect(string @source, uint @headerWords, uint @commandCount, uint @outputWords, uint @groupsX, uint @groupsY, uint @groupsZ)
+    {
+        var writer_source = new NativeBindingWriter();
+        global::Orbeden.GeneratedBindingCodecs.Write_std__string(writer_source, @source);
+        byte[] bytes_source = writer_source.ToArray();
+        fixed (byte* pointer_source = bytes_source)
+        {
+        byte result = default;
+        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingSlice, uint, uint, uint, uint, uint, uint, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 2, this);
+        NativeBindingRuntime.Check(callback(InstanceId, new NativeBindingSlice(pointer_source, bytes_source.Length), @headerWords, @commandCount, @outputWords, @groupsX, @groupsY, @groupsZ, &result));
+        return result != 0;
+        }
+    }
     public int @GetInstanceCount()
     {
         int result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 2, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 3, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (int)result;
     }
@@ -2671,7 +2684,17 @@ public unsafe partial class InstanceDrawList : global::Orbeden.Object
         fixed (float* pointer_data = @data)
         {
         byte result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, float*, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 3, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, float*, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 4, this);
+        NativeBindingRuntime.Check(callback(InstanceId, pointer_data, @data.Length, &result));
+        return result != 0;
+        }
+    }
+    public bool @SetIndirectData(ReadOnlySpan<float> @data)
+    {
+        fixed (float* pointer_data = @data)
+        {
+        byte result = default;
+        var callback = (delegate* unmanaged[Cdecl]<int, float*, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 5, this);
         NativeBindingRuntime.Check(callback(InstanceId, pointer_data, @data.Length, &result));
         return result != 0;
         }
@@ -2681,7 +2704,7 @@ public unsafe partial class InstanceDrawList : global::Orbeden.Object
         fixed (global::Orbeden.MeshInstanceData* pointer_data = @data)
         {
         byte result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, global::Orbeden.MeshInstanceData*, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 4, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, global::Orbeden.MeshInstanceData*, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 6, this);
         NativeBindingRuntime.Check(callback(InstanceId, pointer_data, @data.Length, &result));
         return result != 0;
         }
@@ -2689,22 +2712,32 @@ public unsafe partial class InstanceDrawList : global::Orbeden.Object
     public bool @Submit()
     {
         byte result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 5, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 7, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return result != 0;
+    }
+    public bool @SubmitIndirect(ReadOnlySpan<float> @data)
+    {
+        fixed (float* pointer_data = @data)
+        {
+        byte result = default;
+        var callback = (delegate* unmanaged[Cdecl]<int, float*, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 8, this);
+        NativeBindingRuntime.Check(callback(InstanceId, pointer_data, @data.Length, &result));
+        return result != 0;
+        }
     }
     public global::Orbeden.DrawQueue @drawQueue
     {
         get
         {
         uint result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, uint*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 6, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, uint*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 9, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (global::Orbeden.DrawQueue)result;
         }
         set
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, uint, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 7, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, uint, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 10, this);
         NativeBindingRuntime.Check(callback(InstanceId, (uint)@value));
         }
     }
@@ -2713,13 +2746,13 @@ public unsafe partial class InstanceDrawList : global::Orbeden.Object
         get
         {
         int result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 8, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 11, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (int)result;
         }
         set
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 9, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.InstanceDrawList), 12, this);
         NativeBindingRuntime.Check(callback(InstanceId, @value));
         }
     }

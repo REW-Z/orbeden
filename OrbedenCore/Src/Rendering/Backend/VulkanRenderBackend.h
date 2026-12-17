@@ -62,6 +62,7 @@ public:
     uint32 GetInstanceCapacity(GpuShaderProgramID program) const override;
     bool BindDrawParameters(std::span<const DrawParameterData> data, usize& uploadedBytes) override;
     void DrawIndexed(uint32 indexStart, uint32 indexCount) override;
+    bool DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header) override;
     void DrawIndexedInstanced(uint32 indexStart, uint32 indexCount, uint32 instanceCount) override;
     bool SupportsInstancing() const override;
     uint32 GetFragmentTextureUnitCount() const override;

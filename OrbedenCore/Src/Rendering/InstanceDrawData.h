@@ -6,6 +6,9 @@
 #include "Runtime/Object/Mesh.h"
 
 #include <optional>
+#include <memory>
+
+struct IndirectBatch;
 
 class World;
 
@@ -63,6 +66,8 @@ public:
 //一次 Submit 复制出的提交快照，只在一次 Render 内有效
 struct InstanceSubmission
 {
+    std::shared_ptr<const IndirectBatch> indirect;
+    List<float32> indirectHeader;
 public:
     int32 sourceObjectId = 0;
     World* world = nullptr;

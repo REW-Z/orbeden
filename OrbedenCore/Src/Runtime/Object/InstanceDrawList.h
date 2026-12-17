@@ -17,6 +17,7 @@ private:
     InstanceDrawOptions options;
     List<MeshInstanceData> instances;
     List<float32> drawParameters;
+    std::shared_ptr<IndirectBatch> indirect;
 
 public:
     /// <summary>指定实例列表的绘制队列。</summary>
@@ -41,6 +42,18 @@ public:
 
     /// <summary>提交绘制快照，在下一次 Render 的指定子队列末尾直接绘制。</summary>
     bool Submit();
+
+    /// <summary>配置计算着色器、帧头字数、索引命令数、输出字数及工作组数量。计算阶段使用单个 std430 存储块。</summary>
+    bool ConfigureIndirect(const std::string& source, uint32 headerWords, uint32 commandCount, uint32 outputWords,
+        uint32 groupsX, uint32 groupsY, uint32 groupsZ);
+
+    /// <summary>替换帧头之后的常驻输入，单位为四字节原始字。</summary>
+    ORBEDEN_BIND_BUFFER(data, count)
+    bool SetIndirectData(const float32* data, int32 count);
+
+    /// <summary>提交计算和绘制。帧头从第零字开始连续放置五字索引绘制命令，首实例必须为零。</summary>
+    ORBEDEN_BIND_BUFFER(data, count)
+    bool SubmitIndirect(const float32* data, int32 count);
 
     /// <summary>清空对象内实例，不撤回已经提交的快照。</summary>
     void Clear();

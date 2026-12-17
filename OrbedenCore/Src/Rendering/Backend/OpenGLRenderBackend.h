@@ -4,6 +4,7 @@
 #include "Rendering/Backend/RenderBackend.h"
 
 #include <functional>
+#include <map>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -49,6 +50,8 @@ private:
 
     OpenGLContext context;
     uint32 storageInstanceCapacity = 0;
+    std::unordered_map<std::string, uint32> computePrograms;
+    std::map<std::weak_ptr<const IndirectBatch>, uint32, std::owner_less<>> indirectBuffers;
     uint32 drawParameterBuffer = 0;
     void* clipControlFunction = nullptr;
     bool reversedDepth = false;
@@ -143,6 +146,7 @@ public:
     uint32 GetInstanceCapacity(GpuShaderProgramID program) const override;
     bool BindDrawParameters(std::span<const DrawParameterData> data, usize& uploadedBytes) override;
     void DrawIndexed(uint32 indexStart, uint32 indexCount) override;
+    bool DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header) override;
     void DrawIndexedInstanced(uint32 indexStart, uint32 indexCount, uint32 instanceCount) override;
 
     bool SupportsInstancing() const override;

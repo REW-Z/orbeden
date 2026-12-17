@@ -446,7 +446,7 @@ void ForwardPipeline::PrepareDirectDraws(const RenderCamera& camera)
     for (const InstanceSubmission* direct : directSubmissions)
     {
         const InstanceSubmission& submission = *direct;
-        if (submission.gpuInstances.empty()
+        if ((!submission.indirect && submission.gpuInstances.empty())
             || (!submission.options.camera.IsNull() && submission.options.camera != camera.ens)
             || (submission.options.drawLayer & camera.drawLayerMask) == 0
             || (submission.worldBounds.valid && !Orbeden::Math::Intersects(camera.viewFrustum, submission.worldBounds)))
@@ -893,7 +893,7 @@ void ForwardPipeline::ExecuteDirectDraw(const InstanceSubmission& submission, co
     }
 
     const GpuShaderPass& pass = material->shader->passes.front();
-    if (!pass.instancedProgram.IsValid() || pass.instanceCapacity == 0)
+    if (!submission.indirect && (!pass.instancedProgram.IsValid() || pass.instanceCapacity == 0))
     {
         ++batchStats.failedUploads;
         ReportMissingGeometryVariant(sourceMaterial, *material->shader, "instanced");
@@ -901,7 +901,7 @@ void ForwardPipeline::ExecuteDirectDraw(const InstanceSubmission& submission, co
     }
 
     const GpuMesh* gpuMesh = gpuResourceManager.GetMesh(mesh);
-    if (!gpuMesh || !gpuMesh->instancedVertexInput.IsValid())
+    if (!gpuMesh || !(submission.indirect ? gpuMesh->vertexInput : gpuMesh->instancedVertexInput).IsValid())
     {
         ++batchStats.invalidResources;
         return;
@@ -919,6 +919,30 @@ void ForwardPipeline::ExecuteDirectDraw(const InstanceSubmission& submission, co
         ? !alphaBlended : pass.state.depthWrite == ShaderPassToggle::On;
     batch.key.blend = pass.state.blend == ShaderPassToggle::Auto ? alphaBlended : pass.state.blend == ShaderPassToggle::On;
     batch.key.cull = static_cast<uint32>(pass.state.cull == CullMode::Auto ? CullMode::None : pass.state.cull);
+
+    //绑定普通顶点输入并从存储缓冲读取实例
+    if (submission.indirect)
+    {
+        PROFILE("Render/Indirect");
+        if (!pass.shaderProgram.IsValid() || !BindDrawState(batch, scene, camera, mainLight, cameraTexturesReady,
+            *material, pass.shaderProgram.id, configuredPrograms))
+        {
+            ++batchStats.invalidResources;
+            return;
+        }
+        backend->BindVertexInput(gpuMesh->vertexInput);
+        //结束前一段队列计时并单独采集间接批次
+        backend->ProfileGpuStage(batch.key.queue == DrawQueue::Opaque ? "Render/GpuStage/Opaque"
+            : batch.key.queue == DrawQueue::Transparent ? "Render/GpuStage/Transparent" : "Render/GpuStage/Refraction");
+        if (!backend->DispatchAndDrawIndexed(submission.indirect, submission.indirectHeader))
+        {
+            ++batchStats.failedUploads;
+            return;
+        }
+        backend->ProfileGpuStage("Render/GpuStage/IndirectDraw");
+        batchStats.instancedDraws += submission.indirect->commandCount;
+        return;
+    }
 
     //按设备容量绘制连续的实例和参数
     const std::span<const GpuMeshInstance> instances(submission.gpuInstances);
