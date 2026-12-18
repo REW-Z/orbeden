@@ -58,6 +58,12 @@ sun.shadowCascadeEnds = [50f, 250f, 1000f, 3000f];
 
 DevPanel 的 `Reset from Template` 可以直接用于把示例的旧 Shader 换成本文件 ABI：该操作现在会连同资源注册表一起重置，改完立即生效，不需要再手动重载项目。改用之前它只清世界、不清 `ResourceManager`，已加载的 Shader 会继续持有旧源码并沿用旧编译结果（旧程序读 `u_LightViewProjection`，而新管线不再上传，表现为**完全无阴影**）。
 
+## 顶点变形的直接实例投影
+
+使用 `InstanceDrawList` 直接提交单 Pass 的不透明 Standard 实例时，在顶点源码中声明 `#define ORBEDEN_DEFORMED_SHADOW 1` 可启用同源的深度变体。引擎编译时注入 `ORBEDEN_SHADOW_PASS`，复用顶点源码并提供空片元程序。深度变体的 `u_ViewProjection` 使用级联光源矩阵。可用 `#ifndef ORBEDEN_SHADOW_PASS` 省略法线等仅用于主画面的计算。深度变体支持材质颜色、浮点数、二维纹理、相机位置、时间与逐实例绘制参数，片元透明裁剪不会自动参与投影。
+
+实例的网格包围盒经 TRS 变换后须包含变形后的顶点。引擎按相机层和目标相机筛选上游投影物，逐级裁剪实例，与绘制参数同步压紧，并按设备容量分批上传。普通实例继续使用内置深度程序。间接绘制当前支持接收阴影。
+
 ## 人工验收边界
 
 在编辑器中检查实际内容的阴影清晰度和级联过渡。重点观察驾驶舱近景、低角度掠射、远景，以及编辑器主视口与 Game 视图并存时的表现。

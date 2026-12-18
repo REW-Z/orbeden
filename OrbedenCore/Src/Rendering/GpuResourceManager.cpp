@@ -309,7 +309,7 @@ namespace
         skybox = GpuCubeTextureID();
     }
 
-    //释放 GPU Shader 句柄，四个几何变体各自持有 program
+    //释放 GPU Shader 句柄，各几何变体分别持有 program
     void DeleteGpuResource(RenderBackend* backend, GpuShader& shader)
     {
         if (backend)
@@ -318,6 +318,7 @@ namespace
             {
                 backend->DeleteShaderProgram(pass.shaderProgram);
                 backend->DeleteShaderProgram(pass.instancedProgram);
+                backend->DeleteShaderProgram(pass.shadowProgram);
                 backend->DeleteShaderProgram(pass.expandedProgram);
                 backend->DeleteShaderProgram(pass.trailInstancedProgram);
             }
@@ -446,13 +447,13 @@ namespace
 
     //编译一个几何变体，源码按模式注入宏后交给后端
     bool CompileGeometryVariant(RenderBackend* backend, const ShaderPass& sourcePass, const std::string& shaderName,
-        GeometryMode mode, GpuShaderProgramID& program)
+        GeometryMode mode, GpuShaderProgramID& program, bool shadow = false)
     {
         std::string vertexSource;
         std::string fragmentSource;
         std::string error;
         if (!BuildGeometrySource(sourcePass.vertexSource, mode, vertexSource, error) ||
-            !BuildGeometrySource(sourcePass.fragmentSource, mode, fragmentSource, error))
+            (!shadow && !BuildGeometrySource(sourcePass.fragmentSource, mode, fragmentSource, error)))
         {
             Log::Error(("GpuResourceManager shader variant build failed: " + shaderName + " pass " + sourcePass.name +
                 " geometry " + std::to_string(static_cast<uint32>(mode)) + ": " + error).c_str());
@@ -460,6 +461,11 @@ namespace
         }
 
         GpuShaderProgramDesc desc;
+        if (shadow)
+        {
+            vertexSource.insert(vertexSource.find("#define ORBEDEN_GEOMETRY_MODE"), "#define ORBEDEN_SHADOW_PASS 1\n");
+            fragmentSource = "#version 430 core\nvoid main() {}\n";
+        }
         desc.vertexSource = vertexSource.c_str();
         desc.fragmentSource = fragmentSource.c_str();
         program = backend->CreateShaderProgram(desc);
@@ -501,6 +507,14 @@ namespace
             if (pass.instancedProgram.IsValid())
             {
                 pass.instanceCapacity = backend->GetInstanceCapacity(pass.instancedProgram);
+
+                //按顶点阶段的显式声明编译实例深度程序
+                if (sourcePass.vertexSource.find("#define ORBEDEN_DEFORMED_SHADOW") != std::string::npos &&
+                    MaskComments(sourcePass.vertexSource).find("#define ORBEDEN_DEFORMED_SHADOW") != std::string::npos)
+                {
+                    compiled = CompileGeometryVariant(backend, sourcePass, shader->name, GeometryMode::Instanced,
+                        pass.shadowProgram, true);
+                }
             }
             //展开变体按开关编译：关闭它的 Shader 依赖模型空间顶点，不参与合批
             if (compiled && pass.usesGeometryAbi && sourcePass.supportsExpandedGeometry)
@@ -522,7 +536,7 @@ namespace
             for (const GpuShaderPass& pass : uploaded.passes)
             {
                 for (GpuShaderProgramID program : { pass.shaderProgram, pass.instancedProgram,
-                    pass.expandedProgram, pass.trailInstancedProgram })
+                    pass.expandedProgram, pass.trailInstancedProgram, pass.shadowProgram })
                 {
                     if (program.IsValid())
                         uploaded.programBindings.emplace(program.id, BuildShaderBindings(backend, program, *shader));
@@ -1211,5 +1225,33 @@ void GpuResourceManager::ReleaseDestroyedResources()
     {
         PROFILE("Render/Resources/ReleaseDestroyed/Shaders");
         DeleteGpuResources(backend, pendingShaders);
+    }
+}
+
+//按当前程序的反射结果绑定材质属性
+void GpuMaterial::BindProperties(RenderBackend& backend, const GpuShaderBindings& bindings) const
+{
+    ShaderParameters& parameters = backend.GetParameters();
+    for (uint32 index : bindings.colorBindingIndices)
+    {
+        const GpuMaterialColorBinding& binding = colorBindings[index];
+        parameters.SetColor(binding.uniformName.c_str(), binding.value);
+    }
+    for (uint32 index : bindings.floatBindingIndices)
+    {
+        const GpuMaterialFloatBinding& binding = floatBindings[index];
+        parameters.SetFloat(binding.uniformName.c_str(), binding.value);
+    }
+
+    for (uint32 index : bindings.texturePresenceBindingIndices)
+    {
+        const GpuMaterialTextureBinding& binding = textureBindings[index];
+        parameters.SetInt(binding.presenceUniformName.c_str(), binding.hasTexture ? 1 : 0);
+    }
+    for (uint32 slot = 0; slot < bindings.textureBindingIndices.size(); ++slot)
+    {
+        const GpuMaterialTextureBinding& binding = textureBindings[bindings.textureBindingIndices[slot]];
+        parameters.SetInt(binding.uniformName.c_str(), static_cast<int32>(slot));
+        backend.BindTexture(slot, binding.hasTexture ? binding.texture : GpuTextureID());
     }
 }

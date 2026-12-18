@@ -26,6 +26,7 @@ class CascadedShadowMap
     List<DrawItem> shadowItems;
     List<DrawBatch> shadowBatches;
     List<GpuMeshInstance> shadowInstances;
+    List<DrawParameterData> shadowParameters;
     List<ExpandedGeometryChunk> expandedChunks;
     //本帧的静态批缓存，非拥有型；为空时静态成员仍逐对象投影
     StaticBatchCache* staticBatchCache = nullptr;

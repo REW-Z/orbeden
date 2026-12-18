@@ -46,6 +46,8 @@ public:
     GpuShaderProgramID shaderProgram;
     //实例绘制程序，Standard 与 Particle 都有
     GpuShaderProgramID instancedProgram;
+    //显式实例提交可选的顶点形变深度程序
+    GpuShaderProgramID shadowProgram;
     //可提交的实例数由后端 API、设备与着色器的参数布局决定
     uint32 instanceCapacity = 1;
     //展开顶点程序，Standard 声明 expandedGeometry on 时也有，Particle 始终有
@@ -194,6 +196,9 @@ public:
     List<GpuMaterialTextureBinding> textureBindings;
     List<GpuMaterialColorBinding> colorBindings;
     List<GpuMaterialFloatBinding> floatBindings;
+
+    //提交程序实际使用的材质属性与纹理
+    void BindProperties(RenderBackend& backend, const GpuShaderBindings& bindings) const;
 
 };
 

@@ -626,6 +626,8 @@ void RenderSystem::Render(World& world, float deltaTime)
 void RenderSystem::PrepareDirectInstances()
 {
     PROFILE("Render/PrepareDirectInstances");
+    const bool useShadows = std::any_of(scene.directionalLights.begin(), scene.directionalLights.end(),
+        [](const RenderDirectionalLight& light) { return light.castShadows; });
     for (InstanceSubmission& submission : activeInstanceSubmissions)
     {
         if (submission.indirect || !submission.drawQueue || submission.world->GetContentRevision() != submission.contentRevision)
@@ -646,6 +648,12 @@ void RenderSystem::PrepareDirectInstances()
         bool hasBounds = false;
         const bool hasParameters = !submission.drawParameters.empty();
         submission.gpuInstances.reserve(submission.instances.size());
+        const bool collectCasters = useShadows && submission.options.castShadows &&
+            submission.drawQueue == DrawQueue::Opaque && localBounds.valid;
+        if (collectCasters)
+        {
+            submission.casterBounds.reserve(submission.instances.size());
+        }
         for (usize index = 0; index < submission.instances.size(); ++index)
         {
             const MeshInstanceData& source = submission.instances[index];
@@ -672,6 +680,10 @@ void RenderSystem::PrepareDirectInstances()
             if (localBounds.valid)
             {
                 const bounds3 bounds = Orbeden::Math::TransformBounds(model, localBounds);
+                if (collectCasters)
+                {
+                    submission.casterBounds.push_back(bounds);
+                }
                 const vector3 low = { bounds.center.x - bounds.extents.x, bounds.center.y - bounds.extents.y,
                     bounds.center.z - bounds.extents.z };
                 const vector3 high = { bounds.center.x + bounds.extents.x, bounds.center.y + bounds.extents.y,

@@ -6816,6 +6816,25 @@
           "Parameters": []
         },
         {
+          "Name": "shadowParameters",
+          "Type": "List\u003CDrawParameterData\u003E",
+          "Access": "private",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
           "Name": "expandedChunks",
           "Type": "List\u003CExpandedGeometryChunk\u003E",
           "Access": "private",
@@ -20382,6 +20401,36 @@
           "Count": "",
           "FixedArray": false,
           "Parameters": []
+        },
+        {
+          "Name": "BindProperties",
+          "Type": "void",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": true,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "backend",
+              "Type": "RenderBackend\u0026",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "bindings",
+              "Type": "const GpuShaderBindings\u0026",
+              "DefaultValue": ""
+            }
+          ]
         }
       ],
       "EnumValues": []
@@ -22903,6 +22952,25 @@
         },
         {
           "Name": "instancedProgram",
+          "Type": "GpuShaderProgramID",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "shadowProgram",
           "Type": "GpuShaderProgramID",
           "Access": "public",
           "IsMethod": false,
@@ -29236,6 +29304,25 @@
         {
           "Name": "gpuInstances",
           "Type": "List\u003CGpuMeshInstance\u003E",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "casterBounds",
+          "Type": "List\u003Cbounds3\u003E",
           "Access": "public",
           "IsMethod": false,
           "IsStatic": false,

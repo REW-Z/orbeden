@@ -84,5 +84,7 @@ public:
     int32 drawSubQueue = 0;
     bool unitRotations = false;
     List<GpuMeshInstance> gpuInstances;
+    //与有效投影实例顺序一致的世界包围盒
+    List<bounds3> casterBounds;
     bounds3 worldBounds;
 };

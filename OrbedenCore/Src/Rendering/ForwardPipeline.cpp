@@ -1092,28 +1092,7 @@ bool ForwardPipeline::BindDrawState(const DrawBatch& batch, const RenderScene& s
         return true;
 
     //提交变化的材质参数与纹理
-    for (uint32 index : bindings.colorBindingIndices)
-    {
-        const GpuMaterialColorBinding& binding = material.colorBindings[index];
-        parameters.SetColor(binding.uniformName.c_str(), binding.value);
-    }
-    for (uint32 index : bindings.floatBindingIndices)
-    {
-        const GpuMaterialFloatBinding& binding = material.floatBindings[index];
-        parameters.SetFloat(binding.uniformName.c_str(), binding.value);
-    }
-
-    for (uint32 index : bindings.texturePresenceBindingIndices)
-    {
-        const GpuMaterialTextureBinding& binding = material.textureBindings[index];
-        parameters.SetInt(binding.presenceUniformName.c_str(), binding.hasTexture ? 1 : 0);
-    }
-    for (uint32 slot = 0; slot < bindings.textureBindingIndices.size(); ++slot)
-    {
-        const GpuMaterialTextureBinding& binding = material.textureBindings[bindings.textureBindingIndices[slot]];
-        parameters.SetInt(binding.uniformName.c_str(), static_cast<int32>(slot));
-        backend->BindTexture(slot, binding.hasTexture ? binding.texture : GpuTextureID());
-    }
+    material.BindProperties(*backend, bindings);
 
     //绑定程序实际使用的公共纹理
     if (bindings.shadowTextureSlot >= 0 || bindings.useShadowMap) shadows.BindTexture(bindings.shadowTextureSlot);

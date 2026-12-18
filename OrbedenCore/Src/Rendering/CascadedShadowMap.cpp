@@ -149,6 +149,23 @@ void CascadedShadowMap::Render(const RenderScene& scene, std::span<const Instanc
         casterBounds.push_back(renderer->renderState.worldBounds);
     }
 
+    //将相机外的直接投影实例纳入光源深度范围
+    auto castsForCamera = [&](const InstanceSubmission& submission)
+    {
+        return submission.drawQueue == DrawQueue::Opaque && submission.options.castShadows
+            && !submission.gpuInstances.empty()
+            && (submission.options.camera.IsNull() || submission.options.camera == camera.ens)
+            && (submission.options.drawLayer & camera.drawLayerMask) != 0
+            && submission.world->GetContentRevision() == submission.contentRevision;
+    };
+    for (const InstanceSubmission* submission : directSubmissions)
+    {
+        if (castsForCamera(*submission))
+        {
+            casterBounds.insert(casterBounds.end(), submission->casterBounds.begin(), submission->casterBounds.end());
+        }
+    }
+
     //绘制各级局部 atlas
     for (int32 index = 0; index < settings.count; ++index)
     {
@@ -185,8 +202,8 @@ void CascadedShadowMap::Render(const RenderScene& scene, std::span<const Instanc
         backend->GetPipelineState().blendMode = BlendMode::Alpha;
         backend->GetPipelineState().cull = CullMode::None;
         backend->GetPipelineState().depthBias = false;
-    backend->GetPipelineState().depthBiasSlope = 0.0f;
-    backend->GetPipelineState().depthBiasConstant = 0.0f;
+        backend->GetPipelineState().depthBiasSlope = 0.0f;
+        backend->GetPipelineState().depthBiasConstant = 0.0f;
 
         //深度变体按批次模式切换，u_LightViewProjection 是逐 program 的 uniform，换 program 之后必须重设
         const GpuShaderPass& depthPass = shader->passes[0];
@@ -197,7 +214,8 @@ void CascadedShadowMap::Render(const RenderScene& scene, std::span<const Instanc
         };
 
         //绑定深度变体并执行实例化阴影绘制
-        auto drawInstances = [&](const DrawBatch& batch, Mesh* sourceMesh, std::span<const GpuMeshInstance> instances)
+        auto drawInstances = [&](const DrawBatch& batch, Mesh* sourceMesh, std::span<const GpuMeshInstance> instances,
+            const GpuMaterial* deformed = nullptr, std::span<const DrawParameterData> parameters = {})
         {
             if (instances.empty())
             {
@@ -220,7 +238,33 @@ void CascadedShadowMap::Render(const RenderScene& scene, std::span<const Instanc
             }
 
             //提交当前级联的实例数据
-            bindDepthProgram(depthPass.instancedProgram);
+            if (deformed)
+            {
+                const GpuShaderProgramID program = deformed->shader->passes.front().shadowProgram;
+                const GpuShaderBindings& bindings = deformed->shader->programBindings.at(program.id);
+                backend->BindShaderProgram(program);
+                backend->GetParameters().SetMatrix4("u_ViewProjection", cascades[index].worldToShadow);
+                if (bindings.useCameraPosition)
+                {
+                    backend->GetParameters().SetVector3("u_CameraPosition", camera.position);
+                }
+                if (bindings.useTime)
+                {
+                    backend->GetParameters().SetFloat("u_Time", camera.elapsedTime);
+                }
+                deformed->BindProperties(*backend, bindings);
+                usize bytes = 0;
+                if (!backend->BindDrawParameters(parameters, bytes))
+                {
+                    ++stats.failedUploads;
+                    return false;
+                }
+                stats.uploadedBytes += bytes;
+            }
+            else
+            {
+                bindDepthProgram(depthPass.instancedProgram);
+            }
             stats.uploadedBytes += instances.size_bytes();
             stats.submittedInstances += instances.size();
             backend->BindVertexInput(mesh->instancedVertexInput);
@@ -319,18 +363,14 @@ void CascadedShadowMap::Render(const RenderScene& scene, std::span<const Instanc
             for (const InstanceSubmission* direct : directSubmissions)
             {
                 const InstanceSubmission& submission = *direct;
-                if (submission.drawQueue != DrawQueue::Opaque || !submission.options.castShadows
-                    || submission.gpuInstances.empty()
-                    || (!submission.options.camera.IsNull() && submission.options.camera != camera.ens)
-                    || (submission.options.drawLayer & camera.drawLayerMask) == 0
+                if (!castsForCamera(submission)
                     || (submission.worldBounds.valid && !Orbeden::Math::Intersects(cascades[index].lightFrustum, submission.worldBounds)))
                 {
                     continue;
                 }
 
                 Mesh* mesh = submission.mesh.Get();
-                if (!mesh || !submission.material.Get() || submission.world->GetContentRevision() != submission.contentRevision
-                    || submission.subMeshIndex >= mesh->subMeshes.size())
+                if (!mesh || !submission.material.Get() || submission.subMeshIndex >= mesh->subMeshes.size())
                 {
                     continue;
                 }
@@ -342,15 +382,52 @@ void CascadedShadowMap::Render(const RenderScene& scene, std::span<const Instanc
                     continue;
                 }
 
-                //按级联容量绘制已打包的实例
+                //按级联同步裁剪实例与顶点形变参数
+                PROFILE("Render/Shadows/DirectInstances");
+                const GpuMaterial* material = resources.GetMaterial(submission.material.Get());
+                if (!material || !material->shader || material->shader->passes.empty())
+                {
+                    ++stats.invalidResources;
+                    continue;
+                }
+                const GpuShaderProgramID program = material->shader->passes.front().shadowProgram;
+                const bool deformed = program.IsValid();
+                const usize capacity = deformed ? backend->GetInstanceCapacity(program) : depthPass.instanceCapacity;
+                if (capacity == 0)
+                {
+                    ++stats.invalidResources;
+                    continue;
+                }
+
+                //压紧可见实例，保持参数索引从零开始
+                shadowInstances.clear();
+                shadowParameters.clear();
+                const bool hasParameters = deformed && !submission.drawParameters.empty();
+                for (usize i = 0; i < submission.gpuInstances.size(); ++i)
+                {
+                    if (!submission.casterBounds.empty() &&
+                        !Orbeden::Math::Intersects(cascades[index].lightFrustum, submission.casterBounds[i]))
+                    {
+                        continue;
+                    }
+                    shadowInstances.push_back(submission.gpuInstances[i]);
+                    if (hasParameters)
+                    {
+                        shadowParameters.push_back(submission.drawParameters[i]);
+                    }
+                }
+
+                //按后端程序容量连续提交
                 DrawBatch batch;
                 batch.key.indexStart = subMesh.indexStart;
                 batch.key.indexCount = subMesh.indexCount;
-                const std::span<const GpuMeshInstance> instances(submission.gpuInstances);
+                const std::span<const GpuMeshInstance> instances(shadowInstances);
+                const std::span<const DrawParameterData> parameters(shadowParameters);
                 for (usize start = 0; start < instances.size();)
                 {
-                    const usize count = std::min<usize>(depthPass.instanceCapacity, instances.size() - start);
-                    if (!drawInstances(batch, mesh, instances.subspan(start, count)))
+                    const usize count = std::min(capacity, instances.size() - start);
+                    if (!drawInstances(batch, mesh, instances.subspan(start, count), deformed ? material : nullptr,
+                        hasParameters ? parameters.subspan(start, count) : parameters))
                     {
                         break;
                     }
