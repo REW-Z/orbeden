@@ -33,8 +33,8 @@ public:
     //裁剪到相机范围并返回有效级联数量
     static int32 BuildSplits(std::span<const float32> cascadeEnds, float32 nearPlane, float32 farPlane,
         std::span<float32> splits);
-    //建立球包围、纹素对齐与上游投射物深度范围
-    static ShadowCascade BuildCascade(const matrix4x4& cameraWorld, const matrix4x4& projection,
-        const vector3& lightDirection, float32 sliceNear, float32 sliceFar,
-        const ShadowCascadeSettings& settings, const List<bounds3>& casterBounds);
+    //按相机建立全部级联，每个投射物只变换一次
+    static void BuildCascades(const matrix4x4& cameraWorld, const matrix4x4& projection,
+        const vector3& lightDirection, float32 nearPlane, const float32* splits,
+        const ShadowCascadeSettings& settings, std::span<const bounds3> casterBounds, ShadowCascade* cascades);
 };

@@ -24,6 +24,7 @@ public:
     const char* name = nullptr;
     int64 timeTotalMicroseconds = 0;
     int32 invokeCount = 0;
+    int32 nameLength = 0;
 
     ProfileSample* parent = nullptr;
     ProfileSample* firstChild = nullptr;
@@ -36,6 +37,7 @@ public:
     int32 depth = 0;
     int32 frameEventIndex = -1;
     int32 frameEventSlot = -1;
+    int32 category = 0;
 };
 
 //一帧内的一次采样调用
@@ -101,6 +103,8 @@ public:
 
     //开始采样
     static ProfileSample* StartSample(const char* name);
+    //按完整字节范围读取名称，无需结尾零字符
+    static ProfileSample* StartSample(const char* name, int32 length);
 
     //保存采样
     static void StoreSample(const char* name, int64 elapsedMicroseconds, ProfileSample* sample);
@@ -160,7 +164,7 @@ public:
     //读取名字驻留表的条数
     static int32 GetNameCount();
 
-    //按编号拷贝采样名，返回文本长度
+    //按编号拷贝采样名，返回完整 UTF-8 字节数，不含结尾零字符
     static int32 CopyName(int32 nameId, char* text, int32 capacity);
 };
 

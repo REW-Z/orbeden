@@ -50,6 +50,8 @@ private:
 
     OpenGLContext context;
     uint32 storageInstanceCapacity = 0;
+    int32 storageAlignment = 1;
+    int32 uniformAlignment = 1;
     std::unordered_map<std::string, uint32> computePrograms;
     std::map<std::weak_ptr<const IndirectBatch>, uint32, std::owner_less<>> indirectBuffers;
     uint32 drawParameterBuffer = 0;
@@ -145,6 +147,8 @@ public:
     void BindCubeTexture(uint32 slot, GpuCubeTextureID id) override;
     uint32 GetInstanceCapacity(GpuShaderProgramID program) const override;
     bool BindDrawParameters(std::span<const DrawParameterData> data, usize& uploadedBytes) override;
+    DrawParameterLayout GetDrawParameterLayout(GpuShaderProgramID program) const override;
+    bool BindDrawParameterRange(GpuVertexBufferID id, usize byteOffset, usize count) override;
     void DrawIndexed(uint32 indexStart, uint32 indexCount) override;
     bool DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header) override;
     void DrawIndexedInstanced(uint32 indexStart, uint32 indexCount, uint32 instanceCount) override;

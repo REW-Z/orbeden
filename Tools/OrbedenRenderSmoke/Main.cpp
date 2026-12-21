@@ -8,6 +8,8 @@
 #include "ResourceManager/ResourceManager.h"
 #include "FileSystem/PathDefines.h"
 #include "Profiler/Profiler.h"
+#include "Runtime/Native/NativeCall.h"
+#include "Runtime/Native/RuntimeResourceBinds.h"
 #include "Runtime/Native/InteropText.h"
 #include "Rendering/RenderSystem.h"
 #include "Runtime/Object/Camera.h"
@@ -24,6 +26,7 @@
 #include <stdexcept>
 #include <algorithm>
 #include <chrono>
+#include <numeric>
 
 namespace
 {
@@ -108,6 +111,59 @@ void main(){vec4 sampleColor=texture(u_Texture,v_Uv);if(sampleColor.r*u_Color.a<
     void Require(bool condition, const char* message)
     {
         if (!condition) throw std::runtime_error(message);
+    }
+
+    //经托管采样入口反复提交同前缀长名称，检查节点复用和跨帧读回
+    void CheckProfilerNames()
+    {
+        const auto api = ProfilerBindApi::Create();
+        auto begin = reinterpret_cast<void (ORBEDEN_NATIVE_CALL*)(const uint8*, int32, ProfileScopeAbi*)>(api.BeginSample);
+        auto end = reinterpret_cast<void (ORBEDEN_NATIVE_CALL*)(ProfileScopeAbi*)>(api.EndSample);
+        const std::string prefix = "Script/" + std::string(55, 'x') + "地图/";
+        const std::string names[] = { prefix + "Instances", prefix + "DrawParameters" };
+        Profiler::SetCapturing(true);
+        const int32 initial = Profiler::GetNameCount();
+        ProfileEvent first[2]{};
+        for (int32 frame = 0; frame < 1100; ++frame)
+        {
+            Profiler::NewFrame();
+            for (const auto& name : names)
+            {
+                ProfileScopeAbi scope;
+                begin(reinterpret_cast<const uint8*>(name.data()), static_cast<int32>(name.size()), &scope);
+                end(&scope);
+            }
+            Profiler::EndFrame();
+            ProfileEvent events[2]{};
+            Require(Profiler::CopyFrameEvents(frame, events, 2) == 2, "Missing profiler events.");
+            Require(Profiler::GetNameCount() == initial + 2, "Duplicate long profiler names.");
+            Require(events[0].nameId != events[1].nameId, "Distinct profiler names merged.");
+            for (int32 i = 0; i < 2; ++i)
+            {
+                if (!frame) first[i] = events[i];
+                Require(events[i].nameId == first[i].nameId && events[i].nodeId == first[i].nodeId
+                    && events[i].category == static_cast<int32>(ProfileCategory::Script), "Unstable profiler event.");
+            }
+        }
+
+        //名称表扩容后，旧名称和新名称都必须由 Profiler 持有
+        for (int32 i = 0; i < 600; ++i)
+        {
+            Profiler::GetGpuNameId(("Render/Stage/" + std::to_string(i)).c_str());
+        }
+        const int32 last = Profiler::GetGpuNameId("Render/Stage/599");
+        Require(last >= 0 && Profiler::GetNameCount() == initial + 602, "Profiler name storage exhausted.");
+        for (const auto& name : names)
+        {
+            int32 id = Profiler::GetGpuNameId(name.c_str());
+            int32 length = Profiler::CopyName(id, nullptr, 0);
+            Require(length == static_cast<int32>(name.size()), "Profiler name length mismatch.");
+            std::string text(length, '\0');
+            Profiler::CopyName(id, text.data(), length + 1);
+            Require(text == name, "Incomplete profiler name.");
+        }
+        Profiler::ReleaseCapture();
+        Profiler::Clear();
     }
 
     //检查深度像素数值
@@ -379,6 +435,61 @@ void main(){vec4 sampleColor=texture(u_Texture,v_Uv);if(sampleColor.r*u_Color.a<
             CheckDepth(backend,target,35,60,0.25f); CheckDepth(backend,target,93,60,0.75f);
             backend.EndFrame(); backend.Present();
         }
+        //模拟多个级联复用一份变换与形变参数，交替验证整段和非零偏移
+        for (bool storage : { false, true })
+        {
+            std::string source = "#version 430 core\n";
+            source += storage
+                ? "#ifdef ORBEDEN_VULKAN\nlayout(std430,binding=30)\n#else\nlayout(std430,binding=1)\n#endif\nreadonly buffer OrbedenDrawParameters{vec4 entries[];};\n"
+                : "layout(std140,binding=30) uniform OrbedenDrawParameters{vec4 entries[256];};\n";
+            source += R"(layout(location=0) in vec3 a_Position;
+layout(location=5) in mat4 a_Model;
+out vec2 v_Uv;
+void main(){
+    v_Uv=vec2(0.5);
+    gl_Position=a_Model*vec4(a_Position,1.0);
+    gl_Position.z+=entries[gl_InstanceID*8].x;
+})";
+            auto rangeProgram = backend.CreateShaderProgram({ source.c_str(), Fragment });
+            Require(rangeProgram.IsValid(), "Instance range shader failed.");
+            const auto layout = backend.GetDrawParameterLayout(rangeProgram);
+            Require(layout.alignment && layout.blockSize == (storage ? 0 : DrawParameterBlockSize), "Unexpected instance layout.");
+            const usize stride = layout.alignment / std::gcd(layout.alignment, sizeof(DrawParameterData));
+            List<DrawParameterData> data(stride * 2 + MaximumDrawParameterInstances);
+            const usize bytes = data.size() * sizeof(DrawParameterData);
+            auto parameters = backend.CreateVertexBuffer({ nullptr, bytes, GpuBufferUsage::Stream });
+            Require(parameters.IsValid(), "Instance parameter buffer creation failed.");
+            for (uint32 frame = 0; frame < 4; ++frame)
+            {
+                const float32 offset = frame & 1 ? 0.25f : 0.125f;
+                data[stride].values[0] = offset;
+                data[stride+1].values[0] = data[stride*2].values[0] = -offset;
+                backend.BeginFrame();
+                Require(backend.UploadTransientBuffer(instanceBuffer, instances, sizeof(instances))
+                    && backend.UploadTransientBuffer(parameters, data.data(), bytes), "Transient upload failed.");
+                for (uint32 passIndex = 0; passIndex < 2; ++passIndex)
+                {
+                    const uint32 step = 1 + ((frame + passIndex) & 1);
+                    RenderPassDesc pass; pass.renderTarget = target; pass.width = pass.height = 128;
+                    backend.BeginPass(pass); backend.GetPipelineState() = {};
+                    backend.BindShaderProgram(rangeProgram); backend.BindVertexInput(instanceInput);
+                    backend.GetParameters().SetInt("u_Texture",0); backend.GetParameters().SetColor("u_Color",{1,1,1,1});
+                    backend.BindTexture(0,whiteTexture);
+                    for (usize i = 0; i < 2; i += step)
+                    {
+                        Require(backend.BindDrawParameterRange(parameters, (i+1)*stride*sizeof(DrawParameterData), step)
+                            && backend.BindInstanceBuffer(instanceBuffer, i*sizeof(instances[0])), "Instance range binding failed.");
+                        backend.DrawIndexedInstanced(0,3,step);
+                    }
+                    backend.EndPass();
+                }
+                CheckDepth(backend,target,35,60,0.25f+offset*0.5f);
+                CheckDepth(backend,target,93,60,0.75f-offset*0.5f);
+                backend.EndFrame(); backend.Present();
+            }
+            backend.DeleteVertexBuffer(parameters); backend.DeleteShaderProgram(rangeProgram);
+        }
+        std::cout << "Shared SSBO and UBO instance ranges across passes passed\n";
         backend.DeleteVertexInput(instanceInput); backend.DeleteVertexBuffer(instanceBuffer); backend.DeleteShaderProgram(instanceProgram);
         std::cout << "Instanced geometry and stream buffer retention across frame reuse passed\n";
 
@@ -415,6 +526,12 @@ int32 main(int32 argc, char** argv)
     {
         WindowDesc desc; desc.visible = false; desc.width = 320; desc.height = 240; desc.graphicsApi = WindowGraphicsApi::OpenGL;
         List<std::string_view> arguments; for (int32 index = 1; index < argc; ++index) arguments.push_back(argv[index]);
+        if (std::find(arguments.begin(), arguments.end(), "--profile-names") != arguments.end())
+        {
+            CheckProfilerNames();
+            std::cout << "Profiler name retention and event reuse passed\n";
+            return 0;
+        }
         std::string error; Require(RenderBackend::ReadGraphicsApi(arguments, desc.graphicsApi, error), error.c_str());
         GlfwWindow window; Require(window.Create(desc), "Smoke window creation failed.");
         if (std::find(arguments.begin(), arguments.end(), "--scene-benchmark") != arguments.end())

@@ -2315,6 +2315,54 @@ uint32 VulkanRenderBackend::GetInstanceCapacity(GpuShaderProgramID id) const
     return layout.drawParameterSize ? MaximumDrawParameterInstances : UINT32_MAX;
 }
 
+//在本帧上传页保留共享区间，省去跨帧使用的 CPU 快照
+bool VulkanRenderBackend::UploadTransientBuffer(GpuVertexBufferID id, const void* data, usize size)
+{
+    auto& s = *state;
+    auto found = s.buffers.find(id.id);
+    if (!data || !size || found == s.buffers.end() || !found->second.stream) return false;
+
+    const auto& limits = s.properties.limits;
+    const auto alignment = std::max<VkDeviceSize>({ 16, limits.minStorageBufferOffsetAlignment, limits.minUniformBufferOffsetAlignment });
+    auto buffer = s.Upload(data, size, alignment);
+    buffer.stream = true;
+    buffer.used = size;
+    buffer.uploadSerial = s.submittedSerial + 1;
+    found->second = std::move(buffer);
+    return true;
+}
+
+//读取着色器使用的动态描述符布局
+DrawParameterLayout VulkanRenderBackend::GetDrawParameterLayout(GpuShaderProgramID program) const
+{
+    const auto& layout = state->programs.at(program.id).compiled;
+    const auto& limits = state->properties.limits;
+    if (layout.storageDrawParameters) return { static_cast<usize>(limits.minStorageBufferOffsetAlignment), 0 };
+    if (layout.drawParameterSize) return { static_cast<usize>(limits.minUniformBufferOffsetAlignment), DrawParameterBlockSize };
+    return {};
+}
+
+//为当前程序绑定上传页中的参数区间
+bool VulkanRenderBackend::BindDrawParameterRange(GpuVertexBufferID id, usize byteOffset, usize count)
+{
+    auto& s = *state;
+    auto found = s.buffers.find(id.id);
+    if (!s.programBinding || !count || count > GetInstanceCapacity({ s.currentProgram }) || found == s.buffers.end()) return false;
+    const auto& buffer = found->second;
+    const auto layout = GetDrawParameterLayout({ s.currentProgram });
+    usize bytes = layout.blockSize ? layout.blockSize : count * sizeof(DrawParameterData);
+    if (!layout.alignment || !buffer.stream || buffer.uploadSerial != s.submittedSerial + 1 ||
+        byteOffset > buffer.used || bytes > buffer.used - byteOffset ||
+        (buffer.offset + byteOffset) % layout.alignment || buffer.offset + byteOffset > UINT32_MAX) return false;
+
+    auto& range = s.programBinding->drawParameterData;
+    range.handle = buffer.handle;
+    range.offset = buffer.offset + byteOffset;
+    range.capacity = bytes;
+    range.owned = false;
+    return true;
+}
+
 //上传当前绘制的不可变参数块快照
 bool VulkanRenderBackend::BindDrawParameters(std::span<const DrawParameterData> data, usize& uploadedBytes)
 {

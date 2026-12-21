@@ -175,6 +175,13 @@ public:
     bool reversedDepth = false;
 };
 
+//逐实例参数区间约束，单位为字节。未使用参数时对齐为零
+struct DrawParameterLayout
+{
+    usize alignment = 0;
+    usize blockSize = 0;
+};
+
 //渲染后端抽象
 class RenderBackend
 {
@@ -290,4 +297,13 @@ public:
     void ProfileGpuStage(const char* name);
     //查询相机反向浮点深度能力
     virtual bool SupportsReversedDepth() const { return false; }
+    //上传本帧内多次引用的流式数据
+    virtual bool UploadTransientBuffer(GpuVertexBufferID id, const void* data, usize size)
+    {
+        return UploadVertexBuffer(id, data, size, size);
+    }
+    //查询逐实例参数的偏移对齐和固定块长度
+    virtual DrawParameterLayout GetDrawParameterLayout(GpuShaderProgramID program) const = 0;
+    //绑定已上传的数据区间，当前绘制从第零条参数开始读取
+    virtual bool BindDrawParameterRange(GpuVertexBufferID id, usize byteOffset, usize count) = 0;
 };

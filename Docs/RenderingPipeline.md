@@ -444,7 +444,15 @@ Vulkan 每帧最多记录 256 个时间戳，即最多 255 个相邻检查点区
 
 GPU 区间从首个 GPU 时间戳起算，与 CPU 时间线使用不同的时钟，不能按起始偏移直接对齐。区间是前一个检查点至当前检查点的经过时间，可能含 GPU 空闲、调度或命令提交间隔，不等于某支 Shader 的忙碌时间。BeforeScene 对应场景前已录制的工作，例如编辑器主窗口清屏；EditorGuiAndFinalize 覆盖场景检查点之后的编辑器绘制与提交前收尾，Player 中同名区间只表示实际录制的帧尾工作。呈现／显示延迟不在这段 GPU 区间内。
 
-单帧导出使用 `Orbeden.Profiler.Frame.v2`，`CaptureMode` 固定为 `Normal`：CPU 数据保存在 Frame、Categories、Nodes、Events，GPU 数据单独放在 GpuTiming。GPU 记录包含 Ready／Pending／Unavailable 状态、导出数量、丢失数量和完整性标记。Pending 或 Unavailable 的零总量不表示 GPU 用时为零；达到时间戳容量时保留帧尾检查点，丢失位置附近的区间可能覆盖多个阶段。
+### 单帧文本导出
+
+`Export Frame` 把当前帧写入桌面的 `Orbeden-Profile-Frame-*.txt`。文件采用 UTF-8 缩进文本，首行标记 `Orbeden.Profiler.Frame.v3`。时间统一用微秒，数字使用小数点。帧摘要保留帧时长、实测耗时、等待、未计时部分、绘制次数和各顶层分类耗时。
+
+CPU 每个调用路径占一行，两个空格表示一级。兄弟节点按第一次出现的顺序排列。不同父节点下的同名采样独立统计。GPU 在独立时钟下按检查点名称汇总。每行的 `起点..终点` 取首次开始和末次结束。
+
+- `total` 是各次执行耗时之和，不含调用间隔。CPU 的 `total` 包含子节点，`self` 扣除了已记录的直接子节点。
+- 单次调用省略次数字段。多次调用给出 `calls`、`avg`、`max` 和最长一次的开始时间 `maxAt`。执行 2 到 5 次时，`runs` 还会列出每次的 `开始时间+耗时`。超过 5 次只保留汇总，面板时间线仍保留逐次事件。
+- `dropped` 为丢失的事件数。CPU 丢失事件时，`self` 可能偏大。GPU 保留 Ready、Pending、Unavailable 状态和已导出数与已记录数。时间戳缺失时，区间可能覆盖多个阶段。
 
 ### 对比方法
 

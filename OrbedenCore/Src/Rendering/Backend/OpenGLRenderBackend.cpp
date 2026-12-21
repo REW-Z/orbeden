@@ -233,6 +233,8 @@ bool OpenGLRenderBackend::Initialize(IWindow* window)
     //最大纹理边长同样查一次并登记到后端基类：动态纹理与字体图集要按它决定分页上限。
     GLint64 storageBytes = 0;
     glGetInteger64v(GL_MAX_SHADER_STORAGE_BLOCK_SIZE, &storageBytes);
+    glGetIntegerv(GL_SHADER_STORAGE_BUFFER_OFFSET_ALIGNMENT, &storageAlignment);
+    glGetIntegerv(GL_UNIFORM_BUFFER_OFFSET_ALIGNMENT, &uniformAlignment);
     storageInstanceCapacity = static_cast<uint32>(std::min<GLint64>(INT32_MAX, storageBytes / sizeof(DrawParameterData)));
     GLint maxTextureSize = 0;
     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTextureSize);
@@ -1663,6 +1665,31 @@ uint32 OpenGLRenderBackend::GetInstanceCapacity(GpuShaderProgramID program) cons
     const auto& layout = programUniforms.at(program.id);
     if (layout.storageDrawParameters) return storageInstanceCapacity;
     return layout.hasDrawParameters ? MaximumDrawParameterInstances : INT32_MAX;
+}
+
+//读取当前设备的参数块绑定约束
+DrawParameterLayout OpenGLRenderBackend::GetDrawParameterLayout(GpuShaderProgramID program) const
+{
+    const auto& layout = programUniforms.at(program.id);
+    if (!layout.hasDrawParameters) return {};
+    if (layout.storageDrawParameters) return { static_cast<usize>(storageAlignment), 0 };
+    return { static_cast<usize>(uniformAlignment), DrawParameterBlockSize };
+}
+
+//直接绑定共享缓冲中的绘制参数区间
+bool OpenGLRenderBackend::BindDrawParameterRange(GpuVertexBufferID id, usize byteOffset, usize count)
+{
+    if (!currentUniforms || !count || count > GetInstanceCapacity(currentShaderProgram)) return false;
+    auto buffer = vertexBufferCapacities.find(id.id);
+    const auto layout = GetDrawParameterLayout(currentShaderProgram);
+    usize bytes = layout.blockSize ? layout.blockSize : count * sizeof(DrawParameterData);
+    if (!layout.alignment || byteOffset % layout.alignment || buffer == vertexBufferCapacities.end()
+        || byteOffset > buffer->second || bytes > buffer->second - byteOffset) return false;
+
+    const bool storage = currentUniforms->storageDrawParameters;
+    glBindBufferRange(storage ? GL_SHADER_STORAGE_BUFFER : GL_UNIFORM_BUFFER,
+        storage ? 1 : DrawParameterBinding, id.id, static_cast<GLintptr>(byteOffset), static_cast<GLsizeiptr>(bytes));
+    return true;
 }
 
 bool OpenGLRenderBackend::BindDrawParameters(std::span<const DrawParameterData> data, usize& uploadedBytes)

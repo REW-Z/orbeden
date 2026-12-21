@@ -1,5 +1,6 @@
 using Orbeden;
-using System.Text.Json;
+using System.Globalization;
+using System.Text;
 
 namespace OrbedenEditor;
 
@@ -291,7 +292,7 @@ internal sealed class ProfilerPanel : EditorPanel
         if (exportStatus.Length > 0) EditorGUI.Label(exportStatus);
     }
 
-    /// <summary>将当前选中帧的摘要、节点统计和调用时间线通过 FileSystem 导出到桌面。</summary>
+    /// <summary>将选中帧导出为缩进的 UTF-8 文本。</summary>
     private void ExportSelectedFrame()
     {
         if (selectedFrame < 0) return;
@@ -304,84 +305,113 @@ internal sealed class ProfilerPanel : EditorPanel
             if (selectedFrameEventCount != frame.EventCount)
                 throw new InvalidOperationException("Frame samples are unavailable. Select another frame and retry.");
 
-            //序列化帧摘要与完整调用记录
-            DateTime exportedAt = DateTime.UtcNow;
-            var report = new
-            {
-                Format = "Orbeden.Profiler.Frame.v2",
-                ExportedAtUtc = exportedAt.ToString("O"),
-                Timing = "CPU scope wall time, not GPU timing. CPU timeline durations and start offsets are in microseconds.",
-                CaptureMode = "Normal",
-                PresentDiagnostic = "No diagnostic GPU completion waits. Render/Present measures CPU time in submission and presentation, not display latency.",
-                SceneDiagnostic = "No per-stage scene GPU waits. GPU-clock intervals are exported separately in GpuTiming.",
-                Notes = "Node totals include children; do not sum nested totals. Self time subtracts recorded direct children and may be overstated when events are dropped.",
-                Frame = new
-                {
-                    frame.FrameIndex,
-                    frame.DeltaTimeMicroseconds,
-                    frame.RootMicroseconds,
-                    frame.WaitMicroseconds,
-                    UnmeasuredMicroseconds = Math.Max(frame.DeltaTimeMicroseconds - frame.RootMicroseconds - frame.WaitMicroseconds, 0),
-                    frame.DrawCallCount,
-                    frame.EventCount,
-                    ExportedEventCount = selectedFrameEventCount,
-                    frame.DroppedEventCount,
-                    SamplesComplete = frame.DroppedEventCount == 0,
-                },
-                Categories = Enumerable.Range(0, CategoryCount).Select(category => new
-                {
-                    Name = CategoryNames[category],
-                    TotalMicroseconds = frame.GetCategoryMicroseconds(category),
-                }).ToArray(),
-                GpuTiming = new
-                {
-                    Status = frame.GpuStatus.ToString(),
-                    Source = "Vulkan timestamp queries; OpenGL GPU timestamps are not implemented.",
-                    Timing = "Elapsed GPU-clock intervals between completion checkpoints, relative to the first GPU timestamp. Separate clock from CPU events. Includes idle or scheduling gaps between checkpoints; excludes presentation/display latency.",
-                    TotalMicroseconds = gpuEvents.Take(selectedFrameGpuEventCount).Sum(sample => sample.DurationMicroseconds),
-                    frame.GpuEventCount,
-                    ExportedEventCount = selectedFrameGpuEventCount,
-                    frame.DroppedGpuEventCount,
-                    SamplesComplete = frame.GpuStatus == ProfileGpuStatus.Ready
-                        && frame.DroppedGpuEventCount == 0 && selectedFrameGpuEventCount == frame.GpuEventCount,
-                    Events = gpuEvents.Take(selectedFrameGpuEventCount).Select((sample, index) => new
-                    {
-                        Index = index,
-                        Name = GetName(sample.NameId),
-                        sample.StartMicroseconds,
-                        sample.DurationMicroseconds,
-                    }).ToArray(),
-                },
-                Nodes = nodeRows.Select(row => new
-                {
-                    row.NodeId, row.ParentNodeId, row.Depth,
-                    Name = GetName(row.NameId),
-                    Category = CategoryNames[Math.Clamp(row.Category, 0, CategoryCount - 1)],
-                    TotalMicroseconds = row.Total,
-                    SelfMicroseconds = Math.Max(row.Self, 0),
-                    row.Calls,
-                }).ToArray(),
-                Events = events.Take(selectedFrameEventCount).Select((sample, index) => new
-                {
-                    Index = index,
-                    sample.NodeId, sample.ParentNodeId, sample.Depth,
-                    Name = GetName(sample.NameId),
-                    Category = CategoryNames[Math.Clamp(sample.Category, 0, CategoryCount - 1)],
-                    sample.StartMicroseconds, sample.DurationMicroseconds,
-                }).ToArray(),
-            };
-
             //通过原生 FileSystem 写入桌面文件
+            DateTime exportedAt = DateTime.UtcNow;
             string desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
             if (string.IsNullOrWhiteSpace(desktop)) throw new IOException("Desktop directory is unavailable.");
-            string path = Path.Combine(desktop, $"Orbeden-Profile-Frame-{selectedFrame}-{exportedAt:yyyyMMdd-HHmmssfffffff}-{Guid.NewGuid():N}.json");
-            string text = JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true });
+            string path = Path.Combine(desktop, $"Orbeden-Profile-Frame-{selectedFrame}-{exportedAt:yyyyMMdd-HHmmssfffffff}-{Guid.NewGuid():N}.txt");
+            string text = FormatFrame(frame, exportedAt);
             if (!NativeEditorProfiler.ExportFrameText(path, text)) throw new IOException("FileSystem could not write the profile export.");
             exportStatus = $"Exported frame {selectedFrame}: {path}";
         }
         catch (Exception exception)
         {
             exportStatus = $"Export failed: {exception.Message}";
+        }
+    }
+
+    //同一调用路径超过此次数时只保留汇总
+    private const int ExportDetailLimit = 5;
+
+    //导出时才分组和格式化，保留面板的逐次采样
+    private string FormatFrame(ProfileFrameSummary frame, DateTime exportedAt)
+    {
+        //统一写入 LF，保证 Windows 文本回读与原始字节一致
+        var text = new StringBuilder();
+        var culture = CultureInfo.InvariantCulture;
+        long unmeasured = Math.Max(frame.DeltaTimeMicroseconds - frame.RootMicroseconds - frame.WaitMicroseconds, 0);
+        text.Append(culture, $"Orbeden.Profiler.Frame.v3 frame={frame.FrameIndex} unit=us mode=Normal utc={exportedAt:O}\n");
+        text.Append(culture, $"CPU frameTime={frame.DeltaTimeMicroseconds} measured={frame.RootMicroseconds} wait={frame.WaitMicroseconds} unmeasured={unmeasured} drawCalls={frame.DrawCallCount}\n");
+        text.Append("CPU root totals");
+        for (int i = 0; i < CategoryCount; i++)
+        {
+            text.Append(culture, $" {CategoryNames[i]}={frame.GetCategoryMicroseconds(i)}");
+        }
+        text.Append('\n');
+        text.Append("Range = first start..last end. Total sums durations including children. Self excludes recorded children.\n");
+        text.Append(culture, $"Single calls omit calls=1. Runs list start+duration for 2..{ExportDetailLimit} calls. MaxAt marks the slowest start.\n");
+        text.Append('\n');
+        text.Append(culture, $"CPU scopes (wall time) events={selectedFrameEventCount} nodes={nodeRows.Count} dropped={frame.DroppedEventCount}\n");
+        if (frame.DroppedEventCount > 0)
+            text.Append("Incomplete CPU trace. Missing children can inflate self time.\n");
+
+        //按节点而非名称合并，先后两次进入同一父节点时也能正确归位
+        var calls = events.Take(selectedFrameEventCount).ToLookup(e => e.NodeId,
+            e => ((double)e.StartMicroseconds, (double)e.DurationMicroseconds));
+        var children = nodeRows.AsEnumerable().Reverse().ToLookup(row =>
+            nodeIndexById.ContainsKey(row.ParentNodeId) ? row.ParentNodeId : -1);
+        var pending = new Stack<(NodeRow Row, int Depth)>();
+        foreach (NodeRow root in children[-1]) pending.Push((root, 0));
+        while (pending.TryPop(out var item))
+        {
+            //父节点跨过采集边界时保留子树，避免挂到上一条记录下
+            NodeRow row = item.Row;
+            text.Append(' ', item.Depth * 2);
+            if (item.Depth == 0 && row.ParentNodeId >= 0) text.Append("[parent missing] ");
+            AppendScope(row.NameId, calls[row.NodeId], Math.Max(row.Self, 0));
+            foreach (NodeRow child in children[row.NodeId]) pending.Push((child, item.Depth + 1));
+        }
+
+        //GPU 区间使用独立时钟，按检查点名称和首次出现顺序汇总
+        text.Append('\n');
+        text.Append(culture, $"GPU checkpoints (separate clock) status={frame.GpuStatus} events={selectedFrameGpuEventCount}/{frame.GpuEventCount} dropped={frame.DroppedGpuEventCount}");
+        var gpu = gpuEvents.Take(selectedFrameGpuEventCount);
+        if (frame.GpuStatus == ProfileGpuStatus.Ready)
+            text.Append(culture, $" total={gpu.Sum(e => e.DurationMicroseconds):0.######}");
+        text.Append('\n');
+        if (frame.DroppedGpuEventCount > 0 || selectedFrameGpuEventCount != frame.GpuEventCount)
+            text.Append("Incomplete GPU trace. Intervals may span missing checkpoints.\n");
+        if (selectedFrameGpuEventCount > 0)
+        {
+            text.Append("GPU intervals include scheduling gaps and exclude display latency.\n");
+            foreach (var group in gpu.GroupBy(e => e.NameId, e => (e.StartMicroseconds, e.DurationMicroseconds)))
+                AppendScope(group.Key, group, null);
+        }
+        return text.ToString();
+
+        //首末时间只描述范围，平均耗时取实际执行总和
+        void AppendScope(int nameId, IEnumerable<(double Start, double Duration)> samples, long? self)
+        {
+            int count = 0;
+            double start = 0, end = 0, total = 0, max = 0, maxAt = 0;
+            foreach (var sample in samples)
+            {
+                if (count == 0) start = sample.Start;
+                if (count == 0 || sample.Duration > max)
+                {
+                    max = sample.Duration;
+                    maxAt = sample.Start;
+                }
+                end = sample.Start + sample.Duration;
+                total += sample.Duration;
+                count++;
+            }
+
+            text.Append(GetName(nameId).ReplaceLineEndings("\\n").Replace("\t", "\\t"));
+            text.Append(culture, $"  {start:0.######}..{end:0.######} total={total:0.######}");
+            if (self.HasValue) text.Append(culture, $" self={self.Value}");
+            if (count > 1)
+            {
+                text.Append(culture, $" calls={count} avg={total / count:0.######} max={max:0.######} maxAt={maxAt:0.######}");
+                if (count <= ExportDetailLimit)
+                {
+                    text.Append(" runs=");
+                    foreach (var sample in samples)
+                        text.Append(culture, $"{sample.Start:0.######}+{sample.Duration:0.######},");
+                    text.Length--;
+                }
+            }
+            text.Append('\n');
         }
     }
 

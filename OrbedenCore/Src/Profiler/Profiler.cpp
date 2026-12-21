@@ -5,10 +5,13 @@
 
 #include <algorithm>
 #include <cstring>
+#include <deque>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <unordered_map>
 
 ProfileSample* Profiler::currentSample = nullptr;
 ProfileSample* Profiler::headSample = nullptr;
@@ -25,24 +28,11 @@ namespace
     constexpr int32 FrameEventCapacity = 4096;
     constexpr int32 FrameGpuEventCapacity = 256;
 
-    //名字驻留表容量
-    constexpr int32 NameCapacity = 512;
-    constexpr int32 NameTextCapacity = 64;
-
-    //名字驻留项
-    struct NameEntry
-    {
-        char text[NameTextCapacity] = {};
-        int32 length = 0;
-        int32 category = 0;
-    };
-
-    //名字驻留表。采样树里的名字指针一律指向这里，且只追加不清空：
-    //采样名通常是游戏模块的字符串字面量，模块热重载卸载后原指针会失效。
+    //只追加不移动，采样树和索引都引用表内的字符串
     struct NameTable
     {
-        NameEntry entries[NameCapacity];
-        int32 count = 0;
+        std::deque<std::string> entries;
+        std::unordered_map<std::string_view, int32> ids;
     };
 
     //按帧采集状态
@@ -95,68 +85,29 @@ namespace
         return nextNodeId;
     }
 
-    //判断采样名前缀
-    bool HasPrefix(const char* name, const char* prefix)
-    {
-        return std::strncmp(name, prefix, std::strlen(prefix)) == 0;
-    }
-
     //按采样名前缀推导分类
-    ProfileCategory ClassifySample(const char* name)
+    ProfileCategory ClassifySample(std::string_view name)
     {
-        if (!name) return ProfileCategory::Other;
-
-        if (HasPrefix(name, "Script/")) return ProfileCategory::Script;
-        if (HasPrefix(name, "Render/")) return ProfileCategory::Render;
-        if (HasPrefix(name, "Physics/")) return ProfileCategory::Physics;
-        if (HasPrefix(name, "FileIO/")) return ProfileCategory::FileIO;
-        if (HasPrefix(name, "Editor/")) return ProfileCategory::Editor;
+        if (name.starts_with("Script/")) return ProfileCategory::Script;
+        if (name.starts_with("Render/")) return ProfileCategory::Render;
+        if (name.starts_with("Physics/")) return ProfileCategory::Physics;
+        if (name.starts_with("FileIO/")) return ProfileCategory::FileIO;
+        if (name.starts_with("Editor/")) return ProfileCategory::Editor;
 
         return ProfileCategory::Other;
     }
 
-    //读取采样名的分类
-    int32 GetNameCategory(int32 nameId)
+    //首次出现时复制名称，不保留调用方的临时地址
+    int32 InternName(std::string_view name)
     {
         NameTable& table = GetNameTable();
-        if (nameId < 0 || nameId >= table.count) return static_cast<int32>(ProfileCategory::Other);
+        auto found = table.ids.find(name);
+        if (found != table.ids.end()) return found->second;
 
-        return table.entries[nameId].category;
-    }
-
-    //驻留采样名，返回表内拷贝；表满时退回原指针
-    const char* InternName(const char* name, int32& nameId)
-    {
-        nameId = -1;
-        if (!name) return nullptr;
-
-        NameTable& table = GetNameTable();
-        for (int32 index = 0; index < table.count; index++)
-        {
-            if (std::strcmp(table.entries[index].text, name) == 0)
-            {
-                nameId = index;
-                return table.entries[index].text;
-            }
-        }
-
-        if (table.count >= NameCapacity) return name;
-
-        NameEntry& entry = table.entries[table.count];
-        usize length = std::strlen(name);
-        if (length > NameTextCapacity - 1)
-        {
-            length = NameTextCapacity - 1;
-        }
-
-        std::memcpy(entry.text, name, length);
-        entry.text[length] = '\0';
-        entry.length = static_cast<int32>(length);
-        entry.category = static_cast<int32>(ClassifySample(name));
-
-        nameId = table.count;
-        table.count++;
-        return entry.text;
+        const int32 id = static_cast<int32>(table.entries.size());
+        const auto& text = table.entries.emplace_back(name);
+        table.ids.emplace(text, id);
+        return id;
     }
 
     //记录本次调用的事件
@@ -167,9 +118,6 @@ namespace
 
         CaptureState& state = GetCaptureState();
         if (!state.capturing || !state.events || state.currentFrameSlot < 0) return;
-
-        //按帧采集只跟随主线程，工作线程上的采样直接丢弃
-        if (state.mainThreadBound && state.mainThreadId != std::this_thread::get_id()) return;
 
         sample->frameEventSlot = state.currentFrameSlot;
 
@@ -188,7 +136,7 @@ namespace
         profileEvent.nameId = sample->nameId;
         profileEvent.nodeId = sample->nodeId;
         profileEvent.parentNodeId = sample->parent ? sample->parent->nodeId : -1;
-        profileEvent.category = GetNameCategory(sample->nameId);
+        profileEvent.category = sample->category;
         profileEvent.depth = sample->depth;
         profileEvent.startMicroseconds = std::chrono::duration_cast<std::chrono::microseconds>(
             std::chrono::steady_clock::now() - state.frameStartTime).count();
@@ -197,22 +145,12 @@ namespace
         sample->frameEventIndex = index;
     }
 
-    //判断采样名是否相同
-    bool IsSameName(const char* left, const char* right)
-    {
-        if (left == right) return true;
-        if (!left || !right) return false;
-
-        return std::strcmp(left, right) == 0;
-    }
-
-    //查找同级采样
-    ProfileSample* FindSample(ProfileSample* sample, const char* name)
+    //同级重复采样直接比较已保存的字节，跳过全局名称表
+    ProfileSample* FindSample(ProfileSample* sample, const char* name, int32 length)
     {
         while (sample)
         {
-            if (IsSameName(sample->name, name)) return sample;
-
+            if (sample->nameLength == length && std::memcmp(sample->name, name, length) == 0) return sample;
             sample = sample->next;
         }
 
@@ -327,17 +265,30 @@ void Profiler::OnShutdown()
 //开始采样
 ProfileSample* Profiler::StartSample(const char* name)
 {
-    //查找当前层级采样
+    if (!name) name = "Unnamed";
+    return StartSample(name, static_cast<int32>(std::strlen(name)));
+}
+
+//按传入的 UTF-8 字节范围开始采样
+ProfileSample* Profiler::StartSample(const char* name, int32 length)
+{
+    //工作线程在修改共享采样树和名称表之前退出
+    const CaptureState& state = GetCaptureState();
+    if (state.mainThreadBound && state.mainThreadId != std::this_thread::get_id()) return nullptr;
+
+    if (!name || length < 0) return nullptr;
     ProfileSample* parent = currentSample;
-    ProfileSample* sample = FindSample(parent ? parent->firstChild : headSample, name);
+    ProfileSample* sample = FindSample(parent ? parent->firstChild : headSample, name, length);
     if (!sample)
     {
-        //创建新采样块
+        //仅在创建新节点时驻留名称并记录分类
+        std::string_view text(name, static_cast<usize>(length));
+        const int32 nameId = InternName(text);
         sample = NEW(ProfileSample)ProfileSample();
-
-        int32 nameId = -1;
-        sample->name = InternName(name, nameId);
+        sample->name = GetNameTable().entries[nameId].c_str();
+        sample->nameLength = length;
         sample->nameId = nameId;
+        sample->category = static_cast<int32>(ClassifySample(text));
         sample->nodeId = GetNextNodeId()++;
         sample->parent = parent;
         sample->depth = parent ? parent->depth + 1 : 0;
@@ -381,7 +332,7 @@ void Profiler::StoreSample(const char*, int64 elapsedMicroseconds, ProfileSample
             ProfileFrameSummary& summary = state.frames[state.currentFrameSlot];
             summary.rootMicroseconds += elapsedMicroseconds;
 
-            int32 category = GetNameCategory(sample->nameId);
+            int32 category = sample->category;
             if (category >= 0 && category < static_cast<int32>(ProfileCategory::Capacity))
             {
                 summary.categoryMicroseconds[category] += elapsedMicroseconds;
@@ -587,9 +538,7 @@ uint64 Profiler::GetCaptureGeneration()
 //驻留 GPU 检查点名称
 int32 Profiler::GetGpuNameId(const char* name)
 {
-    int32 nameId = -1;
-    InternName(name, nameId);
-    return nameId;
+    return name ? InternName(name) : -1;
 }
 
 //标记原始帧的 GPU 结果待回填
@@ -703,24 +652,24 @@ int32 Profiler::CopyFrameEvents(int64 frameIndex, ProfileEvent* output, int32 ca
 //读取名字驻留表的条数
 int32 Profiler::GetNameCount()
 {
-    return GetNameTable().count;
+    return static_cast<int32>(GetNameTable().entries.size());
 }
 
 //按编号拷贝采样名
 int32 Profiler::CopyName(int32 nameId, char* text, int32 capacity)
 {
-    NameTable& table = GetNameTable();
-    if (nameId < 0 || nameId >= table.count) return -1;
+    const auto& entries = GetNameTable().entries;
+    if (nameId < 0 || static_cast<usize>(nameId) >= entries.size()) return -1;
 
-    const NameEntry& entry = table.entries[nameId];
-    if (text != nullptr && capacity > 0)
+    const std::string& name = entries[nameId];
+    const int32 length = static_cast<int32>(name.size());
+    if (text && capacity > 0)
     {
-        int32 written = entry.length < capacity - 1 ? entry.length : capacity - 1;
-        std::memcpy(text, entry.text, static_cast<usize>(written));
+        const int32 written = std::min(length, capacity - 1);
+        std::memcpy(text, name.data(), static_cast<usize>(written));
         text[written] = '\0';
     }
-
-    return entry.length;
+    return length;
 }
 
 //开始作用域采样

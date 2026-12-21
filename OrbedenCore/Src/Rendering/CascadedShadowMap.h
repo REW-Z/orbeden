@@ -22,11 +22,26 @@ class CascadedShadowMap
     //当前相机的共享候选与投射物包围盒，逐次重建并复用容量
     List<DrawItem> shadowCandidates;
     List<bounds3> casterBounds;
+    //按级联可见掩码分组，多个级联引用同一段数据
+    struct DirectDraw
+    {
+        const GpuMaterial* deformed;
+        GpuVertexInputID input;
+        uint32 indexStart, indexCount;
+        usize firstInstance, firstParameter, count;
+    };
+    List<const InstanceSubmission*> directCasters;
+    static constexpr usize GroupCount = 1u << MaximumShadowCascades;
+    List<uint32> visibleGroups[GroupCount];
+    List<DirectDraw> directDraws[MaximumShadowCascades];
+    List<GpuMeshInstance> directInstances;
+    List<DrawParameterData> directParameters;
+    GpuVertexBufferID directInstanceBuffer;
+    GpuVertexBufferID directParameterBuffer;
     //当前级联的绘制项与批次，稳态只清空不收缩
     List<DrawItem> shadowItems;
     List<DrawBatch> shadowBatches;
     List<GpuMeshInstance> shadowInstances;
-    List<DrawParameterData> shadowParameters;
     List<ExpandedGeometryChunk> expandedChunks;
     //本帧的静态批缓存，非拥有型；为空时静态成员仍逐对象投影
     StaticBatchCache* staticBatchCache = nullptr;
@@ -68,4 +83,8 @@ private:
 
     //创建指定尺寸的 atlas
     bool CreateAtlas(int32 capacity);
+    //收集直接实例的可见掩码并返回非空分组
+    uint64 GroupDirectInstances(const InstanceSubmission& submission);
+    //按可见分组生成各级绘制区间并上传相机共享数据
+    void PrepareDirectInstances(const GpuShaderPass& depthPass, GpuResourceManager& resources, RenderBatchStats& stats);
 };

@@ -61,6 +61,9 @@ public:
     void BindCubeTexture(uint32 slot, GpuCubeTextureID id) override;
     uint32 GetInstanceCapacity(GpuShaderProgramID program) const override;
     bool BindDrawParameters(std::span<const DrawParameterData> data, usize& uploadedBytes) override;
+    bool UploadTransientBuffer(GpuVertexBufferID id, const void* data, usize size) override;
+    DrawParameterLayout GetDrawParameterLayout(GpuShaderProgramID program) const override;
+    bool BindDrawParameterRange(GpuVertexBufferID id, usize byteOffset, usize count) override;
     void DrawIndexed(uint32 indexStart, uint32 indexCount) override;
     bool DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header) override;
     void DrawIndexedInstanced(uint32 indexStart, uint32 indexCount, uint32 instanceCount) override;

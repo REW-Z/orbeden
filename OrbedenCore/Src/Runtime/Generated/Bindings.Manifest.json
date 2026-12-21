@@ -6759,8 +6759,8 @@
           "Parameters": []
         },
         {
-          "Name": "shadowItems",
-          "Type": "List\u003CDrawItem\u003E",
+          "Name": "directCasters",
+          "Type": "List\u003Cconst InstanceSubmission*\u003E",
           "Access": "private",
           "IsMethod": false,
           "IsStatic": false,
@@ -6778,11 +6778,11 @@
           "Parameters": []
         },
         {
-          "Name": "shadowBatches",
-          "Type": "List\u003CDrawBatch\u003E",
+          "Name": "GroupCount",
+          "Type": "usize",
           "Access": "private",
           "IsMethod": false,
-          "IsStatic": false,
+          "IsStatic": true,
           "IsConst": false,
           "IsVirtual": false,
           "IsTemplate": false,
@@ -6795,280 +6795,6 @@
           "Count": "",
           "FixedArray": false,
           "Parameters": []
-        },
-        {
-          "Name": "shadowInstances",
-          "Type": "List\u003CGpuMeshInstance\u003E",
-          "Access": "private",
-          "IsMethod": false,
-          "IsStatic": false,
-          "IsConst": false,
-          "IsVirtual": false,
-          "IsTemplate": false,
-          "Serialize": false,
-          "IgnoreBinding": false,
-          "Changed": "",
-          "Getter": "",
-          "Setter": "",
-          "Buffer": "",
-          "Count": "",
-          "FixedArray": false,
-          "Parameters": []
-        },
-        {
-          "Name": "shadowParameters",
-          "Type": "List\u003CDrawParameterData\u003E",
-          "Access": "private",
-          "IsMethod": false,
-          "IsStatic": false,
-          "IsConst": false,
-          "IsVirtual": false,
-          "IsTemplate": false,
-          "Serialize": false,
-          "IgnoreBinding": false,
-          "Changed": "",
-          "Getter": "",
-          "Setter": "",
-          "Buffer": "",
-          "Count": "",
-          "FixedArray": false,
-          "Parameters": []
-        },
-        {
-          "Name": "expandedChunks",
-          "Type": "List\u003CExpandedGeometryChunk\u003E",
-          "Access": "private",
-          "IsMethod": false,
-          "IsStatic": false,
-          "IsConst": false,
-          "IsVirtual": false,
-          "IsTemplate": false,
-          "Serialize": false,
-          "IgnoreBinding": false,
-          "Changed": "",
-          "Getter": "",
-          "Setter": "",
-          "Buffer": "",
-          "Count": "",
-          "FixedArray": false,
-          "Parameters": []
-        },
-        {
-          "Name": "staticBatchCache",
-          "Type": "StaticBatchCache*",
-          "Access": "private",
-          "IsMethod": false,
-          "IsStatic": false,
-          "IsConst": false,
-          "IsVirtual": false,
-          "IsTemplate": false,
-          "Serialize": false,
-          "IgnoreBinding": false,
-          "Changed": "",
-          "Getter": "",
-          "Setter": "",
-          "Buffer": "",
-          "Count": "",
-          "FixedArray": false,
-          "Parameters": []
-        },
-        {
-          "Name": "Initialize",
-          "Type": "void",
-          "Access": "public",
-          "IsMethod": true,
-          "IsStatic": false,
-          "IsConst": false,
-          "IsVirtual": false,
-          "IsTemplate": false,
-          "Serialize": false,
-          "IgnoreBinding": false,
-          "Changed": "",
-          "Getter": "",
-          "Setter": "",
-          "Buffer": "",
-          "Count": "",
-          "FixedArray": false,
-          "Parameters": [
-            {
-              "Name": "value",
-              "Type": "RenderBackend*",
-              "DefaultValue": ""
-            }
-          ]
-        },
-        {
-          "Name": "Shutdown",
-          "Type": "void",
-          "Access": "public",
-          "IsMethod": true,
-          "IsStatic": false,
-          "IsConst": false,
-          "IsVirtual": false,
-          "IsTemplate": false,
-          "Serialize": false,
-          "IgnoreBinding": false,
-          "Changed": "",
-          "Getter": "",
-          "Setter": "",
-          "Buffer": "",
-          "Count": "",
-          "FixedArray": false,
-          "Parameters": []
-        },
-        {
-          "Name": "BeginFrame",
-          "Type": "void",
-          "Access": "public",
-          "IsMethod": true,
-          "IsStatic": false,
-          "IsConst": false,
-          "IsVirtual": false,
-          "IsTemplate": false,
-          "Serialize": false,
-          "IgnoreBinding": false,
-          "Changed": "",
-          "Getter": "",
-          "Setter": "",
-          "Buffer": "",
-          "Count": "",
-          "FixedArray": false,
-          "Parameters": []
-        },
-        {
-          "Name": "Render",
-          "Type": "void",
-          "Access": "public",
-          "IsMethod": true,
-          "IsStatic": false,
-          "IsConst": false,
-          "IsVirtual": false,
-          "IsTemplate": false,
-          "Serialize": false,
-          "IgnoreBinding": false,
-          "Changed": "",
-          "Getter": "",
-          "Setter": "",
-          "Buffer": "",
-          "Count": "",
-          "FixedArray": false,
-          "Parameters": [
-            {
-              "Name": "scene",
-              "Type": "const RenderScene\u0026",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "batchedSubmissions",
-              "Type": "std::span\u003Cconst InstanceSubmission*const\u003E",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "directSubmissions",
-              "Type": "std::span\u003Cconst InstanceSubmission*const\u003E",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "particles",
-              "Type": "const ParticleFrameSnapshot\u0026",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "camera",
-              "Type": "const RenderCamera\u0026",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "light",
-              "Type": "const RenderDirectionalLight\u0026",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "depthShader",
-              "Type": "Shader*",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "resources",
-              "Type": "GpuResourceManager\u0026",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "particleRenderer",
-              "Type": "ParticleRenderer\u0026",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "staticBatches",
-              "Type": "StaticBatchCache*",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "builder",
-              "Type": "DrawSubmissionBuilder\u0026",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "stream",
-              "Type": "GpuDrawStream\u0026",
-              "DefaultValue": ""
-            },
-            {
-              "Name": "stats",
-              "Type": "RenderBatchStats\u0026",
-              "DefaultValue": ""
-            }
-          ]
-        },
-        {
-          "Name": "BindUniforms",
-          "Type": "void",
-          "Access": "public",
-          "IsMethod": true,
-          "IsStatic": false,
-          "IsConst": false,
-          "IsVirtual": false,
-          "IsTemplate": false,
-          "Serialize": false,
-          "IgnoreBinding": false,
-          "Changed": "",
-          "Getter": "",
-          "Setter": "",
-          "Buffer": "",
-          "Count": "",
-          "FixedArray": false,
-          "Parameters": [
-            {
-              "Name": "camera",
-              "Type": "const RenderCamera\u0026",
-              "DefaultValue": ""
-            }
-          ]
-        },
-        {
-          "Name": "BindTexture",
-          "Type": "void",
-          "Access": "public",
-          "IsMethod": true,
-          "IsStatic": false,
-          "IsConst": false,
-          "IsVirtual": false,
-          "IsTemplate": false,
-          "Serialize": false,
-          "IgnoreBinding": false,
-          "Changed": "",
-          "Getter": "",
-          "Setter": "",
-          "Buffer": "",
-          "Count": "",
-          "FixedArray": false,
-          "Parameters": [
-            {
-              "Name": "slot",
-              "Type": "int32",
-              "DefaultValue": ""
-            }
-          ]
         },
         {
           "Name": "reportedShadowSkips",
@@ -7148,45 +6874,161 @@
               "DefaultValue": ""
             }
           ]
+        },
+        {
+          "Name": "GroupDirectInstances",
+          "Type": "uint64",
+          "Access": "private",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "submission",
+              "Type": "const InstanceSubmission\u0026",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "PrepareDirectInstances",
+          "Type": "void",
+          "Access": "private",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "depthPass",
+              "Type": "const GpuShaderPass\u0026",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "resources",
+              "Type": "GpuResourceManager\u0026",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "stats",
+              "Type": "RenderBatchStats\u0026",
+              "DefaultValue": ""
+            }
+          ]
         }
       ],
       "EnumValues": []
     },
     {
-      "Name": "ShadowSkipReason",
-      "QualifiedName": "CascadedShadowMap::ShadowSkipReason",
+      "Name": "DirectDraw",
+      "QualifiedName": "CascadedShadowMap::DirectDraw",
       "BaseName": "",
-      "Kind": "enum",
-      "EnumBase": "uint32",
+      "Kind": "struct",
+      "EnumBase": "int32",
       "IsExported": false,
       "Include": "Rendering/CascadedShadowMap.h",
       "IsObject": false,
       "IsAbstract": false,
       "IsUnique": false,
       "IsFinal": false,
-      "Members": [],
-      "EnumValues": [
+      "Members": [
         {
-          "Key": "ShadowSkipInstances",
-          "Value": "1u\u003C\u003C0"
+          "Name": "deformed",
+          "Type": "const GpuMaterial*",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
         },
         {
-          "Key": "ShadowSkipMesh",
-          "Value": "1u\u003C\u003C1"
+          "Name": "input",
+          "Type": "GpuVertexInputID",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
         },
         {
-          "Key": "ShadowSkipUpload",
-          "Value": "1u\u003C\u003C2"
+          "Name": "indexCount",
+          "Type": "uint32 indexStart,",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
         },
         {
-          "Key": "ShadowSkipBind",
-          "Value": "1u\u003C\u003C3"
-        },
-        {
-          "Key": "ShadowSkipStaticGroup",
-          "Value": "1u\u003C\u003C4"
+          "Name": "count",
+          "Type": "usize firstInstance,firstParameter,",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
         }
-      ]
+      ],
+      "EnumValues": []
     },
     {
       "Name": "CharacterCollisionFlag",
@@ -12480,6 +12322,60 @@
           "Buffer": "",
           "Count": "",
           "FixedArray": true,
+          "Parameters": []
+        }
+      ],
+      "EnumValues": []
+    },
+    {
+      "Name": "DrawParameterLayout",
+      "QualifiedName": "DrawParameterLayout",
+      "BaseName": "",
+      "Kind": "struct",
+      "EnumBase": "int32",
+      "IsExported": false,
+      "Include": "Rendering/Backend/RenderBackend.h",
+      "IsObject": false,
+      "IsAbstract": false,
+      "IsUnique": false,
+      "IsFinal": false,
+      "Members": [
+        {
+          "Name": "alignment",
+          "Type": "usize",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "blockSize",
+          "Type": "usize",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
           "Parameters": []
         }
       ],
@@ -33311,6 +33207,44 @@
           "Parameters": []
         },
         {
+          "Name": "storageAlignment",
+          "Type": "int32",
+          "Access": "private",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "uniformAlignment",
+          "Type": "int32",
+          "Access": "private",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
           "Name": "computePrograms",
           "Type": "std::unordered_map\u003Cstd::string,uint32\u003E",
           "Access": "private",
@@ -35123,6 +35057,66 @@
             {
               "Name": "uploadedBytes",
               "Type": "usize\u0026",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "GetDrawParameterLayout",
+          "Type": "DrawParameterLayout",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": true,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "program",
+              "Type": "GpuShaderProgramID",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "BindDrawParameterRange",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "id",
+              "Type": "GpuVertexBufferID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "byteOffset",
+              "Type": "usize",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "count",
+              "Type": "usize",
               "DefaultValue": ""
             }
           ]
@@ -51118,6 +51112,25 @@
           "Parameters": []
         },
         {
+          "Name": "nameLength",
+          "Type": "int32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
           "Name": "parent",
           "Type": "ProfileSample*",
           "Access": "public",
@@ -51271,6 +51284,25 @@
         },
         {
           "Name": "frameEventSlot",
+          "Type": "int32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "category",
           "Type": "int32",
           "Access": "public",
           "IsMethod": false,
@@ -51455,6 +51487,36 @@
             {
               "Name": "name",
               "Type": "const char*",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "StartSample",
+          "Type": "ProfileSample*",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": true,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "name",
+              "Type": "const char*",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "length",
+              "Type": "int32",
               "DefaultValue": ""
             }
           ]
@@ -55553,6 +55615,101 @@
           "Count": "",
           "FixedArray": false,
           "Parameters": []
+        },
+        {
+          "Name": "UploadTransientBuffer",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "id",
+              "Type": "GpuVertexBufferID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "data",
+              "Type": "const void*",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "size",
+              "Type": "usize",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "GetDrawParameterLayout",
+          "Type": "DrawParameterLayout",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": true,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "program",
+              "Type": "GpuShaderProgramID",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "BindDrawParameterRange",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "id",
+              "Type": "GpuVertexBufferID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "byteOffset",
+              "Type": "usize",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "count",
+              "Type": "usize",
+              "DefaultValue": ""
+            }
+          ]
         }
       ],
       "EnumValues": []
@@ -72414,8 +72571,8 @@
           ]
         },
         {
-          "Name": "BuildCascade",
-          "Type": "ShadowCascade",
+          "Name": "BuildCascades",
+          "Type": "void",
           "Access": "public",
           "IsMethod": true,
           "IsStatic": true,
@@ -72447,13 +72604,13 @@
               "DefaultValue": ""
             },
             {
-              "Name": "sliceNear",
+              "Name": "nearPlane",
               "Type": "float32",
               "DefaultValue": ""
             },
             {
-              "Name": "sliceFar",
-              "Type": "float32",
+              "Name": "splits",
+              "Type": "const float32*",
               "DefaultValue": ""
             },
             {
@@ -72463,7 +72620,12 @@
             },
             {
               "Name": "casterBounds",
-              "Type": "const List\u003Cbounds3\u003E\u0026",
+              "Type": "std::span\u003Cconst bounds3\u003E",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "cascades",
+              "Type": "ShadowCascade*",
               "DefaultValue": ""
             }
           ]
@@ -83793,6 +83955,101 @@
             {
               "Name": "uploadedBytes",
               "Type": "usize\u0026",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "UploadTransientBuffer",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "id",
+              "Type": "GpuVertexBufferID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "data",
+              "Type": "const void*",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "size",
+              "Type": "usize",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "GetDrawParameterLayout",
+          "Type": "DrawParameterLayout",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": true,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "program",
+              "Type": "GpuShaderProgramID",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "BindDrawParameterRange",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "id",
+              "Type": "GpuVertexBufferID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "byteOffset",
+              "Type": "usize",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "count",
+              "Type": "usize",
               "DefaultValue": ""
             }
           ]

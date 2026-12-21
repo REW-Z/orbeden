@@ -26,8 +26,7 @@ namespace
         *scope = {};
         if (!name || length <= 0 || !Profiler::IsCapturing()) return;
 
-        std::string text(reinterpret_cast<const char*>(name), static_cast<usize>(length));
-        scope->sample = Profiler::StartSample(text.c_str());
+        scope->sample = Profiler::StartSample(reinterpret_cast<const char*>(name), length);
         scope->startedAtNanoseconds = static_cast<int64>(std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::steady_clock::now().time_since_epoch()).count());
     }

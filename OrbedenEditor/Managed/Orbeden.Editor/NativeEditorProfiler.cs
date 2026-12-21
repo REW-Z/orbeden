@@ -93,8 +93,6 @@ internal struct ProfileFrameSummary
 /// <summary>性能剖析数据的原生访问层。</summary>
 internal static unsafe class NativeEditorProfiler
 {
-    //采样名在原生侧按 64 字节截断
-    private const int NameCapacity = 64;
     private const int CategoryCount = 6;
 
     private static EditorProfilerNativeApi api;
@@ -186,10 +184,16 @@ internal static unsafe class NativeEditorProfiler
     {
         if (!IsAvailable || api.CopyName == null || nameId < 0) return string.Empty;
 
-        byte[] bytes = new byte[NameCapacity];
-        int length = 0;
-        fixed (byte* pointer = bytes) length = api.CopyName(nameId, pointer, bytes.Length);
-        return length <= 0 ? string.Empty : InteropText.DecodeUtf8(bytes, 0, Math.Min(length, NameCapacity - 1));
+        //常见名称直接读到栈上，长名称按完整字节数重读
+        const int capacity = 256;
+        byte* buffer = stackalloc byte[capacity];
+        int length = api.CopyName(nameId, buffer, capacity);
+        if (length <= 0) return string.Empty;
+        if (length < capacity) return InteropText.DecodeUtf8(buffer, length);
+
+        byte[] bytes = new byte[length + 1];
+        fixed (byte* pointer = bytes) api.CopyName(nameId, pointer, bytes.Length);
+        return InteropText.DecodeUtf8(bytes, 0, length);
     }
 
     /// <summary>读取分类数量。</summary>
