@@ -142,6 +142,9 @@ namespace
                 editorSystem.RenderEditorGUI();
                 app.Present();
 
+                //清理本帧已交付的输入事件
+                InputManager::EndFrame();
+
                 //请求重绘的面板每帧都会再请求一次，这里必须按目标帧率等待，
                 //否则会变成不受限的满速重绘
                 if (continuousRepaint || repaintRequested)
