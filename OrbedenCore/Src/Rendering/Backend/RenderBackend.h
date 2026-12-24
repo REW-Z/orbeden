@@ -6,9 +6,18 @@
 #include "Rendering/PipelineState.h"
 #include "Rendering/ShaderParameters.h"
 
+#include <array>
 #include <memory>
 #include <unordered_map>
 #include <span>
+
+//计算管线使用资源管理器已解析的同一批纹理句柄
+struct GpuComputeDispatch
+{
+    std::array<GpuTextureID, ComputeTextureSlots> textures{};
+    uint32 firstGroup = 0;
+    uint32 groupsX = 1, groupsY = 1, groupsZ = 1;
+};
 
 //计算与间接绘制共享同一存储块，依次放置帧头、常驻数据和输出空间
 struct IndirectBatch
@@ -277,7 +286,8 @@ public:
     virtual bool BindDrawParameters(std::span<const DrawParameterData> data, usize& uploadedBytes) = 0;
     virtual void DrawIndexed(uint32 indexStart, uint32 indexCount) = 0;
     //执行计算并消费帧头的索引间接命令
-    virtual bool DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header) = 0;
+    virtual bool DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header,
+        std::span<const GpuComputeDispatch> dispatches = {}) = 0;
     //实例化索引绘制，实例数据由 BindInstanceBuffer 提供。
     virtual void DrawIndexedInstanced(uint32 indexStart, uint32 indexCount, uint32 instanceCount) = 0;
 

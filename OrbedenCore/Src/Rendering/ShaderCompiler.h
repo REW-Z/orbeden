@@ -31,6 +31,7 @@ struct CompiledShader
     uint32 parameterSize = 0;
     uint32 drawParameterSize = 0;
     bool storageDrawParameters = false;
+    bool computeGroupBase = false;
 };
 
 //共享 GLSL 编译与布局反射入口

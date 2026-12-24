@@ -4,6 +4,7 @@
 #include "Rendering/RenderSystem.h"
 #include "Rendering/Backend/RenderBackend.h"
 #include "Runtime/Object/Shader.h"
+#include "Runtime/Object/Texture2D.h"
 #include "Runtime/World.h"
 
 #include <algorithm>
@@ -57,6 +58,8 @@ bool InstanceDrawList::Configure(Mesh* targetMesh, uint32 targetSubMeshIndex, Ma
     drawQueue = targetMaterial->GetDrawQueue();
     drawSubQueue = targetMaterial->drawSubQueue;
     indirect.reset();
+    computeBindings = {};
+    computeDispatches.clear();
     return true;
 }
 
@@ -131,6 +134,8 @@ bool InstanceDrawList::ConfigureIndirect(const std::string& source, uint32 heade
     {
         return false;
     }
+    computeBindings = {};
+    computeDispatches.clear();
     indirect = std::make_shared<IndirectBatch>();
     indirect->source = source;
     indirect->headerWords = headerWords;
@@ -170,6 +175,26 @@ bool InstanceDrawList::SetIndirectData(const float32* data, int32 count)
     return true;
 }
 
+//计算只采样纹理对象，渲染目标不作为此接口的输入
+bool InstanceDrawList::SetComputeTexture(uint32 slot, Texture2D* texture)
+{
+    if (!indirect || slot >= ComputeTextureSlots || (texture && texture->IsRenderTarget())) return false;
+    computeBindings.textures[slot].Set(texture);
+    if (texture) computeBindings.textureMask |= 1u << slot;
+    else computeBindings.textureMask &= ~(1u << slot);
+    return true;
+}
+
+//冻结本段纹理，后续换绑不影响已记录范围
+bool InstanceDrawList::AddComputeDispatch(uint32 firstGroup, uint32 groupCount)
+{
+    if (!indirect || !groupCount || groupCount > 65535u || firstGroup > UINT32_MAX - (groupCount - 1u)) return false;
+    computeBindings.firstGroup = firstGroup;
+    computeBindings.groupsX = groupCount;
+    computeDispatches.push_back(computeBindings);
+    return true;
+}
+
 //提交帧头和常驻数据引用
 bool InstanceDrawList::SubmitIndirect(const float32* data, int32 count)
 {
@@ -179,14 +204,31 @@ bool InstanceDrawList::SubmitIndirect(const float32* data, int32 count)
     {
         return false;
     }
-    return renderer->SubmitInstances(*owner, options, mesh.Get(), subMeshIndex, material.Get(), {}, GetObjectId(),
-        { data, static_cast<usize>(count) }, drawQueue, drawSubQueue, false, indirect);
+    //单次调度沿用配置的三维组数
+    std::span<const ComputeDispatch> ranges = computeDispatches;
+    if (ranges.empty() && computeBindings.textureMask)
+    {
+        computeBindings.groupsX = indirect->groupsX;
+        computeBindings.groupsY = indirect->groupsY;
+        computeBindings.groupsZ = indirect->groupsZ;
+        ranges = { &computeBindings, 1 };
+    }
+    if (!renderer->SubmitInstances(*owner, options, mesh.Get(), subMeshIndex, material.Get(), {}, GetObjectId(),
+        { data, static_cast<usize>(count) }, drawQueue, drawSubQueue, false, indirect, ranges))
+    {
+        return false;
+    }
+    computeBindings = {};
+    computeDispatches.clear();
+    return true;
 }
 
 //清空对象内实例
 void InstanceDrawList::Clear()
 {
     indirect.reset();
+    computeBindings = {};
+    computeDispatches.clear();
     instances.clear();
     drawParameters.clear();
 }

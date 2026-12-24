@@ -74,10 +74,19 @@ vec4 OrbedenGetFragCoord()
             error += program.getInfoDebugLog();
             return false;
         }
+        const bool compute = program.getIntermediate(EShLangCompute) != nullptr;
         int32 drawBlockIndex = -1;
+        uint32 samplerMask = 0;
         for (int32 index = 0; index < program.getNumUniformBlocks(); ++index)
         {
             const auto& block = program.getUniformBlock(index);
+            if (compute && block.name == "OrbedenComputeRange" && block.size == sizeof(uint32)
+                && block.getType()->getQualifier().isPushConstant())
+            {
+                output.computeGroupBase = true;
+                drawBlockIndex = index;
+                continue;
+            }
             if (block.name == "OrbedenDrawParameters" && block.getBinding() == static_cast<int32>(DrawParameterBinding))
             {
                 if (block.size != static_cast<int32>(DrawParameterBlockSize) || program.getIntermediate(EShLangCompute))
@@ -97,6 +106,11 @@ vec4 OrbedenGetFragCoord()
             output.parameterSize = std::max(output.parameterSize, static_cast<uint32>(block.size));
         }
         //图形阶段接收运行时长度的实例记录，计算阶段保留原有存储槽
+        if (compute && program.getNumBufferBlocks() != 1)
+        {
+            error = "Indirect compute requires one storage block at binding 31.";
+            return false;
+        }
         if (program.getNumBufferBlocks() != 0)
         {
             const auto& block = program.getBufferBlock(0);
@@ -131,6 +145,17 @@ vec4 OrbedenGetFragCoord()
                 {
                     error = "Sampler binding overlaps the draw parameter block.";
                     return false;
+                }
+                if (compute)
+                {
+                    //Vulkan 为全局参数保留 0 号绑定，纹理槽在编译时整体加一
+                    uint32 slot = static_cast<uint32>(reflected.getBinding()) - 1u;
+                    if (type.getSampler().dim != glslang::Esd2D || slot >= ComputeTextureSlots || (samplerMask & (1u << slot)))
+                    {
+                        error = "Indirect compute requires unique sampler2D bindings 0..15: " + reflected.name;
+                        return false;
+                    }
+                    samplerMask |= 1u << slot;
                 }
                 output.samplers.push_back({ reflected.name, static_cast<uint32>(reflected.getBinding()), type.getSampler().dim == glslang::EsdCube });
                 continue;

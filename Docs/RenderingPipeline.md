@@ -322,9 +322,36 @@ bool submitted = World.DrawMeshInstanced(mesh, material, instances);
 
 每个列表在指定子队列的通用批次绘制完毕后直接调用后端实例绘制。同一子队列内的列表按 `Submit` 顺序绘制，列表内部保留调用方提供的实例顺序。透明列表的混合顺序由调用方负责。引擎每帧打包一次实例数据，按整批包围盒筛选相机和阴影级联，然后按后端容量绘制连续的实例与参数。
 
+### 间接计算共享纹理
+
+`InstanceDrawList.ConfigureIndirect` 设置计算源码、帧头、绘制命令数、输出容量和默认组数。计算阶段保留一个 std430 存储块，Vulkan 绑定 31，OpenGL 绑定 1。脚本可用 `SetComputeTexture(slot, texture)` 绑定普通二维纹理。传入与材质相同的 `Texture2D` 会复用 GPU 图像、采样器和内容更新。显式声明 `layout(binding=0)` 至 `layout(binding=15)` 的独立 `sampler2D`，每个活动槽均需绑定。渲染目标、纹理数组、立方体和存储图像不在该接口的范围内。
+
+一组纹理直接调用 `SubmitIndirect` 即可按配置的三维组数执行。不同数据集按以下顺序使用同一帧头和输出缓冲。
+
+```csharp
+draw.SetComputeTexture(0, heightA);
+draw.AddComputeDispatch(0, 128);
+draw.SetComputeTexture(0, heightB);
+draw.AddComputeDispatch(128, 64);
+draw.SubmitIndirect(frame);
+```
+
+每段记录当时的纹理引用和一维计算范围，单段组数为 1～65535。提供任何非零起点时，按下列形式声明组基址。用 `u_OrbedenGroupBase + gl_WorkGroupID.x` 取得逻辑组号。
+
+```glsl
+layout(binding=0) uniform sampler2D heightMap;
+#ifdef ORBEDEN_VULKAN
+layout(push_constant) uniform OrbedenComputeRange { uint u_OrbedenGroupBase; };
+#else
+uniform uint u_OrbedenGroupBase;
+#endif
+```
+
+提交成功后清空脚本端的分段记录及纹理槽，已提交的快照保持不变。帧头只上传一次，分段之间同步存储块读写，最后统一执行间接绘制。OpenGL 恢复图形阶段使用的纹理绑定。Vulkan 为每段创建独立的描述符集。
+
 ## 几何合批与拓扑缓存
 
-- 主画面的绘制路径按渲染器的 `drawStrategy` 与批次可合并性选择：`Auto` 依次尝试持久静态批、实例批、动态展开批，都不成立才逐对象绘制；`Individual` 始终逐项提交；`GpuInstancing` 在单 Pass 和后端支持实例变体时直接实例绘制，单个实例也走该路径，显式实例组按绘制接口及程序缓冲容量提交。`DynamicBatching` 采用动态展开，条件不足时退回单绘制。实例批要求同 Mesh、子网格区间与材质；动态展开批只要求同材质与同渲染状态，用 `DrawIndexedInstanced` 与 `DrawIndexed` 分别提交（持久静态批直接绑定缓存组的顶点输入）。Indirect Draw 尚未实现。
+- 主画面的绘制路径按渲染器的 `drawStrategy` 与批次可合并性选择：`Auto` 依次尝试持久静态批、实例批、动态展开批，都不成立才逐对象绘制；`Individual` 始终逐项提交；`GpuInstancing` 在单 Pass 和后端支持实例变体时直接实例绘制，单个实例也走该路径，显式实例组按绘制接口及程序缓冲容量提交。`DynamicBatching` 采用动态展开，条件不足时退回单绘制。实例批要求同 Mesh、子网格区间与材质；动态展开批只要求同材质与同渲染状态，用 `DrawIndexedInstanced` 与 `DrawIndexed` 分别提交（持久静态批直接绑定缓存组的顶点输入）。间接计算和绘制通过显式列表提交。
 - 阴影中的 `Auto` 普通网格先复用有效持久静态批；其余项只尝试 GPU 实例批，条件不足时直接绘制原 GPU 网格，不逐级联进行 CPU 动态几何展开。显式 `DynamicBatching`、粒子与 `World.DrawMeshInstanced` 使用各自的通用阴影批次。`InstanceDrawList` 的不透明投射物在每级联的通用批次之后直接绘制。`Render/Shadows` 记录阴影入口，`Cascade`、`BuildItems`、`BuildBatches`、`DrawBatches` 记录各级联；其中 `DrawBatches` 包含 Pass 建立、状态设置、绘制提交与结束，不是 GPU 时间查询。
 - 每次相机渲染只收集一次普通网格和 `World.DrawMeshInstanced` 的阴影候选，再按级联视锥筛选；同一 Renderer 的子网格共享一次包围盒判断。持久静态批和粒子保留逐级裁剪路径，投射物分区包围盒继续使用原筛选规则并复用存储容量。`Render/Shadows/CollectItems` 记录共享收集阶段，`BuildItems` 记录级联筛选和静态批／粒子追加；不跨相机或跨帧复用候选内容。
 - `StaticMeshRenderer` 只是组件类名，**不代表它所属的 Ens 已 static**：是否进入持久静态批由 Ens 的 `static` 约束和渲染器的 `drawStrategy` 共同决定。

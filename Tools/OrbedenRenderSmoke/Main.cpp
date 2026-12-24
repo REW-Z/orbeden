@@ -362,6 +362,81 @@ void main(){vec4 sampleColor=texture(u_Texture,v_Uv);if(sampleColor.r*u_Color.a<
         backend.EndFrame(); backend.Present();
         std::cout << "Sampler changes, texture writes and binding recovery after repeated waits passed\n";
 
+        //分段切换计算纹理，随后用图形采样和读回深度验证同一个纹理对象
+        const char* indirectFragment = R"(#version 430 core
+#ifdef ORBEDEN_VULKAN
+layout(std430,binding=30)
+#else
+layout(std430,binding=1)
+#endif
+readonly buffer OrbedenDrawParameters { uint outputWords[]; };
+layout(binding=0) uniform sampler2D u_Texture;
+in vec2 v_Uv;
+out vec4 FragColor;
+void main(){
+    if (outputWords[5]!=1u || outputWords[6]!=0u || texture(u_Texture,v_Uv).r<.5) discard;
+    FragColor=vec4(1);
+})";
+        auto indirectProgram = backend.CreateShaderProgram({ Vertex, indirectFragment });
+        Require(indirectProgram.IsValid(), "Indirect texture graphics shader failed.");
+        auto compute = std::make_shared<IndirectBatch>();
+        compute->headerWords = 7;
+        compute->commandCount = 1;
+        compute->groupsX = compute->groupsY = compute->groupsZ = 1;
+        compute->bytes = 7 * sizeof(uint32);
+        compute->source = R"(#version 430 core
+layout(local_size_x=1) in;
+#ifdef ORBEDEN_VULKAN
+layout(push_constant) uniform OrbedenComputeRange { uint u_OrbedenGroupBase; };
+layout(std430,binding=31)
+#else
+uniform uint u_OrbedenGroupBase;
+layout(std430,binding=1)
+#endif
+buffer Commands { uint words[]; };
+layout(binding=0) uniform sampler2D firstImage;
+layout(binding=10) uniform sampler2D secondImage;
+void main(){
+    uint k = u_OrbedenGroupBase + gl_WorkGroupID.x;
+    words[5u+k] = uint(texelFetch(firstImage,ivec2(0),0).r * texelFetch(secondImage,ivec2(0),0).r);
+})";
+        uint32 header[] = { 3, 1, 0, 0, 0, 9, 9 };
+        std::span<const float32> command(reinterpret_cast<const float32*>(header), 7);
+        GpuComputeDispatch ranges[2];
+        ranges[0].textures[0] = whiteTexture;
+        ranges[0].textures[10] = whiteTexture;
+        ranges[1].textures[0] = blackTexture;
+        ranges[1].textures[10] = whiteTexture;
+        ranges[1].firstGroup = 1;
+        for (int step = 0; step < 3; ++step)
+        {
+            backend.BeginFrame();
+            RenderPassDesc pass; pass.renderTarget = target; pass.width = pass.height = 128;
+            backend.BeginPass(pass);
+            backend.GetPipelineState() = {};
+            backend.BindShaderProgram(indirectProgram);
+            backend.BindVertexInput(input);
+            backend.GetParameters().SetMatrix4("u_Model", Orbeden::Math::Translation({0,0,-.5f}));
+            backend.GetParameters().SetInt("u_Texture", 0);
+            backend.BindTexture(0,whiteTexture);
+            if (step != 0)
+            {
+                Require(backend.UploadTextureRegion(blackTexture,0,0,1,1,4,step == 1 ? white : black,4), "Shared texture update failed.");
+            }
+            if (step == 0)
+            {
+                GpuComputeDispatch missing;
+                Require(!backend.DispatchAndDrawIndexed(compute,command,{&missing,1}), "Accepted unbound compute sampler.");
+            }
+            Require(backend.DispatchAndDrawIndexed(compute,command,ranges), "Textured dispatch failed.");
+            backend.EndPass();
+            CheckDepth(backend,target,64,60,step == 1 ? 1.0f : 0.25f);
+            backend.EndFrame();
+            backend.Present();
+        }
+        backend.DeleteShaderProgram(indirectProgram);
+        std::cout << "Shared compute textures, dispatch ranges and graphics binding restoration passed\n";
+
         //检查离屏与窗口的片元坐标约定
         const char* coordinateFragment = "#version 430 core\nuniform float u_Threshold;out vec4 FragColor;void main(){if(gl_FragCoord.y<u_Threshold)discard;FragColor=vec4(1.0);}";
         auto coordinateProgram = backend.CreateShaderProgram({ Vertex, coordinateFragment });

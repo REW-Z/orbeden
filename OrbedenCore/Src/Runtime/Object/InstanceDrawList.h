@@ -18,6 +18,8 @@ private:
     List<MeshInstanceData> instances;
     List<float32> drawParameters;
     std::shared_ptr<IndirectBatch> indirect;
+    ComputeDispatch computeBindings;
+    List<ComputeDispatch> computeDispatches;
 
 public:
     /// <summary>指定实例列表的绘制队列。</summary>
@@ -51,7 +53,13 @@ public:
     ORBEDEN_BIND_BUFFER(data, count)
     bool SetIndirectData(const float32* data, int32 count);
 
-    /// <summary>提交计算和绘制。帧头从第零字开始连续放置五字索引绘制命令，首实例必须为零。</summary>
+    /// <summary>设置下一次计算使用的只读二维纹理，槽号 0～15 对应 GLSL binding。空引用清除该槽。</summary>
+    bool SetComputeTexture(uint32 slot, Texture2D* texture);
+
+    /// <summary>记录当前纹理和一维计算范围，着色器通过 u_OrbedenGroupBase 读取起点。提交时按记录顺序执行，再统一绘制。</summary>
+    bool AddComputeDispatch(uint32 firstGroup, uint32 groupCount);
+
+    /// <summary>提交计算和绘制，成功后清空本次调度和纹理。无显式范围时按配置调度。帧头从第零字开始连续放置五字索引绘制命令，首实例必须为零。</summary>
     ORBEDEN_BIND_BUFFER(data, count)
     bool SubmitIndirect(const float32* data, int32 count);
 

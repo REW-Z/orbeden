@@ -5,6 +5,7 @@
 #include "Runtime/Object/Material.h"
 #include "Runtime/Object/Mesh.h"
 
+#include <array>
 #include <optional>
 #include <memory>
 
@@ -63,11 +64,21 @@ public:
     float32 uvRect[4] = { 0.0f, 0.0f, 1.0f, 1.0f };
 };
 
+//一次计算调度的只读纹理引用和工作组范围
+struct ComputeDispatch
+{
+    std::array<Ref<Texture2D>, ComputeTextureSlots> textures;
+    uint32 textureMask = 0;
+    uint32 firstGroup = 0;
+    uint32 groupsX = 1, groupsY = 1, groupsZ = 1;
+};
+
 //一次 Submit 复制出的提交快照，只在一次 Render 内有效
 struct InstanceSubmission
 {
     std::shared_ptr<const IndirectBatch> indirect;
     List<float32> indirectHeader;
+    List<ComputeDispatch> computeDispatches;
 public:
     int32 sourceObjectId = 0;
     World* world = nullptr;

@@ -280,7 +280,7 @@ void OpenGLRenderBackend::Shutdown()
     indirectBuffers.clear();
     for (auto& [source, program] : computePrograms)
     {
-        glDeleteProgram(program);
+        glDeleteProgram(program.id);
     }
     computePrograms.clear();
     if (drawParameterBuffer)
@@ -1245,7 +1245,8 @@ bool OpenGLRenderBackend::ValidateInstancedRange(uint32 indexStart, uint32 index
 }
 
 //更新帧头并让计算结果直接驱动索引绘制
-bool OpenGLRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header)
+bool OpenGLRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header,
+    std::span<const GpuComputeDispatch> dispatches)
 {
     if (!batch || !currentUniforms || !currentUniforms->storageDrawParameters || header.size() != batch->headerWords
         || batch->bytes > storageInstanceCapacity * sizeof(DrawParameterData))
@@ -1254,7 +1255,7 @@ bool OpenGLRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const Ind
     }
 
     //缓存计算管线
-    auto [item, created] = computePrograms.try_emplace(batch->source, 0);
+    auto [item, created] = computePrograms.try_emplace(batch->source);
     if (created)
     {
         GLuint shader = CompileShader(GL_COMPUTE_SHADER, batch->source.c_str());
@@ -1284,11 +1285,51 @@ bool OpenGLRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const Ind
             return false;
         }
         glShaderStorageBlockBinding(program, 0, 1);
-        item->second = program;
+        //按显式 sampler binding 记录实际使用的二维纹理槽
+        auto& layout = item->second;
+        layout.groupBase = glGetUniformLocation(program, "u_OrbedenGroupBase");
+        GLint uniforms = 0;
+        glGetProgramiv(program, GL_ACTIVE_UNIFORMS, &uniforms);
+        for (GLint i = 0; i < uniforms; ++i)
+        {
+            constexpr GLenum properties[] = { GL_TYPE, GL_LOCATION, GL_ARRAY_SIZE };
+            GLint values[3]{};
+            glGetProgramResourceiv(program, GL_UNIFORM, i, 3, properties, 3, nullptr, values);
+            if (values[0] == GL_UNSIGNED_INT && values[1] >= 0 && values[1] == layout.groupBase && values[2] == 1) continue;
+            GLint slot = -1;
+            if (values[0] == GL_SAMPLER_2D && values[1] >= 0 && values[2] == 1)
+            {
+                glGetUniformiv(program, values[1], &slot);
+            }
+            if (slot < 0 || slot >= static_cast<GLint>(ComputeTextureSlots) || (layout.textureMask & (1u << slot)))
+            {
+                glDeleteProgram(program);
+                Log::Error("Indirect compute requires unique sampler2D bindings 0..15 and optional uint u_OrbedenGroupBase.");
+                return false;
+            }
+            layout.textureMask |= 1u << slot;
+        }
+        layout.id = program;
     }
-    if (!item->second)
+    const auto& layout = item->second;
+    if (!layout.id) return false;
+
+    //没有分段时保留配置的三维调度
+    GpuComputeDispatch single;
+    if (dispatches.empty())
     {
-        return false;
+        single.groupsX = batch->groupsX;
+        single.groupsY = batch->groupsY;
+        single.groupsZ = batch->groupsZ;
+        dispatches = { &single, 1 };
+    }
+    for (const auto& range : dispatches)
+    {
+        if (range.firstGroup && layout.groupBase < 0) return false;
+        for (uint32 slot = 0; slot < ComputeTextureSlots; ++slot)
+        {
+            if ((layout.textureMask & (1u << slot)) && !range.textures[slot].IsValid()) return false;
+        }
     }
 
     //初始化常驻输入和输出空间
@@ -1313,8 +1354,30 @@ bool OpenGLRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const Ind
     //提交本帧计算并同步命令和顶点读取
     {
         PROFILE("Render/Indirect/Compute");
-        glUseProgram(item->second);
-        glDispatchCompute(batch->groupsX, batch->groupsY, batch->groupsZ);
+        const uint32 active = currentTextureSlot;
+        std::array<uint32, ComputeTextureSlots> previous{};
+        for (uint32 slot = 0; slot < ComputeTextureSlots; ++slot)
+        {
+            if (layout.textureMask & (1u << slot)) previous[slot] = boundTexture2Ds[slot];
+        }
+        glUseProgram(layout.id);
+        for (const auto& range : dispatches)
+        {
+            if (&range != dispatches.data()) glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
+            for (uint32 slot = 0; slot < ComputeTextureSlots; ++slot)
+            {
+                if (layout.textureMask & (1u << slot)) BindTexture2D(slot, range.textures[slot].id);
+            }
+            if (layout.groupBase >= 0) glUniform1ui(layout.groupBase, range.firstGroup);
+            glDispatchCompute(range.groupsX, range.groupsY, range.groupsZ);
+        }
+
+        //还原即将执行的图形管线纹理与活动单元
+        for (uint32 slot = 0; slot < ComputeTextureSlots; ++slot)
+        {
+            if (layout.textureMask & (1u << slot)) BindTexture2D(slot, previous[slot]);
+        }
+        ActivateTextureSlot(active);
         glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT | GL_COMMAND_BARRIER_BIT | GL_BUFFER_UPDATE_BARRIER_BIT);
     }
 

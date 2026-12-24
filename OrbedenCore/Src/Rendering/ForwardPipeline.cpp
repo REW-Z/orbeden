@@ -924,6 +924,26 @@ void ForwardPipeline::ExecuteDirectDraw(const InstanceSubmission& submission, co
     if (submission.indirect)
     {
         PROFILE("Render/Indirect");
+        //从地表材质共用的资源缓存取句柄，上传结束后再绑定绘制状态
+        computeScratch.clear();
+        for (const auto& range : submission.computeDispatches)
+        {
+            auto& gpu = computeScratch.emplace_back();
+            gpu.firstGroup = range.firstGroup;
+            gpu.groupsX = range.groupsX;
+            gpu.groupsY = range.groupsY;
+            gpu.groupsZ = range.groupsZ;
+            for (uint32 slot = 0; slot < ComputeTextureSlots; ++slot)
+            {
+                if (!(range.textureMask & (1u << slot))) continue;
+                Texture2D* texture = range.textures[slot].Get();
+                if (!texture || texture->IsRenderTarget() || !(gpu.textures[slot] = gpuResourceManager.GetTexture(texture)).IsValid())
+                {
+                    ++batchStats.invalidResources;
+                    return;
+                }
+            }
+        }
         if (!pass.shaderProgram.IsValid() || !BindDrawState(batch, scene, camera, mainLight, cameraTexturesReady,
             *material, pass.shaderProgram.id, configuredPrograms))
         {
@@ -934,7 +954,7 @@ void ForwardPipeline::ExecuteDirectDraw(const InstanceSubmission& submission, co
         //结束前一段队列计时并单独采集间接批次
         backend->ProfileGpuStage(batch.key.queue == DrawQueue::Opaque ? "Render/GpuStage/Opaque"
             : batch.key.queue == DrawQueue::Transparent ? "Render/GpuStage/Transparent" : "Render/GpuStage/Refraction");
-        if (!backend->DispatchAndDrawIndexed(submission.indirect, submission.indirectHeader))
+        if (!backend->DispatchAndDrawIndexed(submission.indirect, submission.indirectHeader, computeScratch))
         {
             ++batchStats.failedUploads;
             return;

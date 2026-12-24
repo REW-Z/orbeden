@@ -755,7 +755,8 @@ bool RenderSystem::SubmitInstances(World& world, const InstanceDrawOptions& opti
 //按实例顺序保存变换和可选的着色参数
 bool RenderSystem::SubmitInstances(World& world, const InstanceDrawOptions& options, Mesh* mesh, uint32 subMeshIndex,
     Material* material, std::span<const MeshInstanceData> instances, int32 sourceObjectId,
-    std::span<const float32> drawParameters, std::optional<DrawQueue> drawQueue, int32 drawSubQueue, bool unitRotations, std::shared_ptr<const IndirectBatch> indirect)
+    std::span<const float32> drawParameters, std::optional<DrawQueue> drawQueue, int32 drawSubQueue, bool unitRotations, std::shared_ptr<const IndirectBatch> indirect,
+    std::span<const ComputeDispatch> computeDispatches)
 {
     //渲染读取期间、世界准备阶段与不支持实例化的后端都拒绝接收
     if (readingDrawSubmissions || !initialized || !window) return false;
@@ -797,6 +798,7 @@ bool RenderSystem::SubmitInstances(World& world, const InstanceDrawOptions& opti
     if (indirect)
     {
         submission.indirect = std::move(indirect);
+        submission.computeDispatches.assign(computeDispatches.begin(), computeDispatches.end());
         submission.indirectHeader.assign(drawParameters.begin(), drawParameters.end());
         submission.options.castShadows = false;
     }

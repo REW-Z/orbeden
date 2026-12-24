@@ -874,7 +874,8 @@ struct VulkanRenderBackend::State
         };
         module(program.compiled.vertex, program.vertex);
         module(program.compiled.fragment, program.fragment);
-        constexpr VkShaderStageFlags stages = VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT;
+        const VkShaderStageFlags stages = program.compiled.compute.empty()
+            ? (VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT) : VK_SHADER_STAGE_COMPUTE_BIT;
         List<VkDescriptorSetLayoutBinding> bindings;
         if (!program.compiled.compute.empty())
         {
@@ -888,6 +889,12 @@ struct VulkanRenderBackend::State
         descriptors.bindingCount = static_cast<uint32>(bindings.size()); descriptors.pBindings = bindings.data();
         Check(vkCreateDescriptorSetLayout(device, &descriptors, nullptr, &program.descriptors), "vkCreateDescriptorSetLayout");
         VkPipelineLayoutCreateInfo layout = { VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO }; layout.setLayoutCount = 1; layout.pSetLayouts = &program.descriptors;
+        const VkPushConstantRange groupBase{ VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(uint32) };
+        if (program.compiled.computeGroupBase)
+        {
+            layout.pushConstantRangeCount = 1;
+            layout.pPushConstantRanges = &groupBase;
+        }
         Check(vkCreatePipelineLayout(device, &layout, nullptr, &program.layout), "vkCreatePipelineLayout");
         //创建单存储块计算管线
         if (!program.compiled.compute.empty())
@@ -1955,7 +1962,9 @@ VkDescriptorSet VulkanRenderBackend::State::PrepareDescriptors(Program& program)
         auto image = images.find(texture);
         if (image == images.end() || (image->second.layers == 6) != sampler.cube) image = images.find(sampler.cube ? blackCube : whiteTexture);
         if (image == images.end()) throw std::runtime_error("Vulkan default sampled image is unavailable.");
-        UseImage(image->second, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+        UseImage(image->second, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT
+            | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | (computeSupported ? VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT : 0),
+            VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
         auto& info = program.imageInfos[index];
         info = { image->second.sampler, image->second.view, image->second.layout };
         append(info.sampler); append(info.imageView); append(info.imageLayout);
@@ -2166,7 +2175,8 @@ void VulkanRenderBackend::State::Draw(uint32 indexStart, uint32 indexCount, uint
 }
 
 //更新计算缓冲并把命令与存储数据交给图形阶段
-bool VulkanRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header)
+bool VulkanRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header,
+    std::span<const GpuComputeDispatch> dispatches)
 {
     auto& s = *state;
     if (!s.computeSupported || !batch || !s.programBinding || !s.programBinding->compiled.storageDrawParameters || header.size() != batch->headerWords
@@ -2182,9 +2192,9 @@ bool VulkanRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const Ind
         CompiledShader compiled;
         std::string error;
         if (!ShaderCompiler::CompileCompute(batch->source.c_str(), compiled, error)
-            || compiled.parameterSize || !compiled.samplers.empty())
+            || compiled.parameterSize || compiled.samplers.size() > s.properties.limits.maxPerStageDescriptorSamplers)
         {
-            Log::Error(("Compute requires a single storage block: " + error).c_str());
+            Log::Error(("Invalid indirect compute program or sampler count: " + error).c_str());
             return false;
         }
         entry->second = s.CreateProgram(std::move(compiled));
@@ -2194,6 +2204,24 @@ bool VulkanRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const Ind
         return false;
     }
     auto& program = s.programs.at(entry->second);
+    //预检本次提交的全部调度，缺失纹理时不执行部分写入
+    GpuComputeDispatch single;
+    if (dispatches.empty())
+    {
+        single.groupsX = batch->groupsX;
+        single.groupsY = batch->groupsY;
+        single.groupsZ = batch->groupsZ;
+        dispatches = { &single, 1 };
+    }
+    for (const auto& range : dispatches)
+    {
+        if (range.firstGroup && !program.compiled.computeGroupBase) return false;
+        for (const auto& sampler : program.compiled.samplers)
+        {
+            auto image = s.images.find(range.textures[sampler.binding - 1u].id);
+            if (image == s.images.end() || image->second.layers != 1 || !image->second.sampler) return false;
+        }
+    }
     s.PauseRendering();
     auto& buffer = s.indirectBuffers[batch];
     VkCommandBuffer commands = s.RecordCommands();
@@ -2250,18 +2278,50 @@ bool VulkanRenderBackend::DispatchAndDrawIndexed(const std::shared_ptr<const Ind
     //绑定存储块并执行计算
     {
         PROFILE("Render/Indirect/Compute");
-        VkDescriptorSet set = s.AllocateDescriptors(program.descriptors);
         VkDescriptorBufferInfo storage{ buffer.handle, 0, batch->bytes };
-        VkWriteDescriptorSet write = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
-        write.dstSet = set;
-        write.dstBinding = 31;
-        write.descriptorCount = 1;
-        write.descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-        write.pBufferInfo = &storage;
-        vkUpdateDescriptorSets(s.device, 1, &write, 0, nullptr);
+        std::array<VkDescriptorImageInfo, ComputeTextureSlots> images{};
+        std::array<VkWriteDescriptorSet, ComputeTextureSlots + 1> writes{};
+        writes[0].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        writes[0].dstBinding = 31;
+        writes[0].descriptorCount = 1;
+        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
+        writes[0].pBufferInfo = &storage;
         vkCmdBindPipeline(commands, VK_PIPELINE_BIND_POINT_COMPUTE, program.computePipeline);
-        vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, program.layout, 0, 1, &set, 0, nullptr);
-        vkCmdDispatch(commands, batch->groupsX, batch->groupsY, batch->groupsZ);
+
+        //每段独立分配描述符，共享原有图像、采样器和输出缓冲
+        for (const auto& range : dispatches)
+        {
+            if (&range != dispatches.data())
+            {
+                barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT,
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT);
+            }
+            VkDescriptorSet set = s.AllocateDescriptors(program.descriptors);
+            writes[0].dstSet = set;
+            uint32 count = 0;
+            for (const auto& sampler : program.compiled.samplers)
+            {
+                auto& image = s.images.at(range.textures[sampler.binding - 1u].id);
+                s.UseImage(image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+                    VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
+                    VK_ACCESS_2_SHADER_SAMPLED_READ_BIT);
+                images[count] = { image.sampler, image.view, image.layout };
+                auto& write = writes[count + 1];
+                write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+                write.dstSet = set;
+                write.dstBinding = sampler.binding;
+                write.descriptorCount = 1;
+                write.descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+                write.pImageInfo = &images[count++];
+            }
+            vkUpdateDescriptorSets(s.device, count + 1, writes.data(), 0, nullptr);
+            vkCmdBindDescriptorSets(commands, VK_PIPELINE_BIND_POINT_COMPUTE, program.layout, 0, 1, &set, 0, nullptr);
+            if (program.compiled.computeGroupBase)
+            {
+                vkCmdPushConstants(commands, program.layout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(uint32), &range.firstGroup);
+            }
+            vkCmdDispatch(commands, range.groupsX, range.groupsY, range.groupsZ);
+        }
         barrier(VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_TRANSFER_BIT,
             VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_TRANSFER_WRITE_BIT,
             VK_PIPELINE_STAGE_2_DRAW_INDIRECT_BIT | VK_PIPELINE_STAGE_2_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,

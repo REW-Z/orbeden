@@ -15,6 +15,8 @@ inline constexpr int32 MaximumShadowCascades = 6;
 constexpr uint32 DrawParameterFloatCount = 32;
 constexpr uint32 MaximumDrawParameterInstances = 32;
 constexpr uint32 DrawParameterBinding = 30;
+//每次间接计算的独立二维纹理槽
+constexpr uint32 ComputeTextureSlots = 16;
 struct DrawParameterData
 {
     float32 values[DrawParameterFloatCount] = {};

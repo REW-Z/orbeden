@@ -9293,6 +9293,25 @@
           "Count": "",
           "FixedArray": false,
           "Parameters": []
+        },
+        {
+          "Name": "computeGroupBase",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
         }
       ],
       "EnumValues": []
@@ -9886,6 +9905,98 @@
         },
         {
           "Name": "ensVersion",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        }
+      ],
+      "EnumValues": []
+    },
+    {
+      "Name": "ComputeDispatch",
+      "QualifiedName": "ComputeDispatch",
+      "BaseName": "",
+      "Kind": "struct",
+      "EnumBase": "int32",
+      "IsExported": false,
+      "Include": "Rendering/InstanceDrawData.h",
+      "IsObject": false,
+      "IsAbstract": false,
+      "IsUnique": false,
+      "IsFinal": false,
+      "Members": [
+        {
+          "Name": "textures",
+          "Type": "std::array\u003CRef\u003CTexture2D\u003E,ComputeTextureSlots\u003E",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "textureMask",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "firstGroup",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "groupsX",
           "Type": "uint32",
           "Access": "public",
           "IsMethod": false,
@@ -16993,6 +17104,25 @@
           "Parameters": []
         },
         {
+          "Name": "computeScratch",
+          "Type": "List\u003CGpuComputeDispatch\u003E",
+          "Access": "private",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
           "Name": "instanceScratch",
           "Type": "List\u003CGpuMeshInstance\u003E",
           "Access": "private",
@@ -19139,6 +19269,79 @@
           "Value": "1"
         }
       ]
+    },
+    {
+      "Name": "GpuComputeDispatch",
+      "QualifiedName": "GpuComputeDispatch",
+      "BaseName": "",
+      "Kind": "struct",
+      "EnumBase": "int32",
+      "IsExported": false,
+      "Include": "Rendering/Backend/RenderBackend.h",
+      "IsObject": false,
+      "IsAbstract": false,
+      "IsUnique": false,
+      "IsFinal": false,
+      "Members": [
+        {
+          "Name": "textures",
+          "Type": "std::array\u003CGpuTextureID,ComputeTextureSlots\u003E",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "firstGroup",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "groupsX",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        }
+      ],
+      "EnumValues": []
     },
     {
       "Name": "GpuCubeTextureDesc",
@@ -28494,6 +28697,44 @@
           "Parameters": []
         },
         {
+          "Name": "computeBindings",
+          "Type": "ComputeDispatch",
+          "Access": "private",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "computeDispatches",
+          "Type": "List\u003CComputeDispatch\u003E",
+          "Access": "private",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
           "Name": "drawQueue",
           "Type": "DrawQueue",
           "Access": "public",
@@ -28756,6 +28997,66 @@
           ]
         },
         {
+          "Name": "SetComputeTexture",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "slot",
+              "Type": "uint32",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "texture",
+              "Type": "Texture2D*",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "AddComputeDispatch",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "firstGroup",
+              "Type": "uint32",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "groupCount",
+              "Type": "uint32",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
           "Name": "SubmitIndirect",
           "Type": "bool",
           "Access": "public",
@@ -28934,6 +29235,25 @@
         {
           "Name": "indirectHeader",
           "Type": "List\u003Cfloat32\u003E",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "computeDispatches",
+          "Type": "List\u003CComputeDispatch\u003E",
           "Access": "public",
           "IsMethod": false,
           "IsStatic": false,
@@ -33246,7 +33566,7 @@
         },
         {
           "Name": "computePrograms",
-          "Type": "std::unordered_map\u003Cstd::string,uint32\u003E",
+          "Type": "std::unordered_map\u003Cstd::string,ComputeProgram\u003E",
           "Access": "private",
           "IsMethod": false,
           "IsStatic": false,
@@ -35178,6 +35498,11 @@
               "Name": "header",
               "Type": "std::span\u003Cconst float32\u003E",
               "DefaultValue": ""
+            },
+            {
+              "Name": "dispatches",
+              "Type": "std::span\u003Cconst GpuComputeDispatch\u003E",
+              "DefaultValue": "{}"
             }
           ]
         },
@@ -36206,6 +36531,79 @@
               "DefaultValue": ""
             }
           ]
+        }
+      ],
+      "EnumValues": []
+    },
+    {
+      "Name": "ComputeProgram",
+      "QualifiedName": "OpenGLRenderBackend::ComputeProgram",
+      "BaseName": "",
+      "Kind": "struct",
+      "EnumBase": "int32",
+      "IsExported": false,
+      "Include": "Rendering/Backend/OpenGLRenderBackend.h",
+      "IsObject": false,
+      "IsAbstract": false,
+      "IsUnique": false,
+      "IsFinal": false,
+      "Members": [
+        {
+          "Name": "id",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "textureMask",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "groupBase",
+          "Type": "int32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
         }
       ],
       "EnumValues": []
@@ -55346,6 +55744,11 @@
               "Name": "header",
               "Type": "std::span\u003Cconst float32\u003E",
               "DefaultValue": ""
+            },
+            {
+              "Name": "dispatches",
+              "Type": "std::span\u003Cconst GpuComputeDispatch\u003E",
+              "DefaultValue": "{}"
             }
           ]
         },
@@ -60282,6 +60685,11 @@
             {
               "Name": "indirect",
               "Type": "std::shared_ptr\u003Cconst IndirectBatch\u003E",
+              "DefaultValue": "{}"
+            },
+            {
+              "Name": "computeDispatches",
+              "Type": "std::span\u003Cconst ComputeDispatch\u003E",
               "DefaultValue": "{}"
             }
           ]
@@ -84111,6 +84519,11 @@
               "Name": "header",
               "Type": "std::span\u003Cconst float32\u003E",
               "DefaultValue": ""
+            },
+            {
+              "Name": "dispatches",
+              "Type": "std::span\u003Cconst GpuComputeDispatch\u003E",
+              "DefaultValue": "{}"
             }
           ]
         },

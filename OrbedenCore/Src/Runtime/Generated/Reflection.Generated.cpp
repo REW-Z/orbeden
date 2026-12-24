@@ -7082,8 +7082,118 @@ public:
         catch (...) { return ScriptInterop::InteropStatus::InvocationFailed; }
     }
 
+    //调用 InstanceDrawList.SetComputeTexture 方法
+    static Reflection::Value Invoke_InstanceDrawList_SetComputeTexture_6(Object* object, std::span<const Reflection::Value> args, bool& success)
+    {
+        success = false;
+        InstanceDrawList* instance = static_cast<InstanceDrawList*>(object);
+        if (!instance || args.size() != 2) return Reflection::Value();
+
+        uint32 arg0{};
+        if (!Reflection::SetFromValue(arg0, args[0])) return Reflection::Value();
+        Texture2D* arg1{};
+        if (!Reflection::SetFromValue(arg1, args[1])) return Reflection::Value();
+        auto result = instance->SetComputeTexture(arg0, arg1);
+        success = true;
+        return Reflection::ToValue(result);
+    }
+
+    //直接调用 InstanceDrawList.SetComputeTexture 的 ABI 入口
+    static ScriptInterop::InteropStatus InvokeAbi_InstanceDrawList_SetComputeTexture_6(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
+    {
+        InstanceDrawList* instance = static_cast<InstanceDrawList*>(object);
+        uint32 arg0{};
+        if (!ScriptInterop::ReadArgument(args[0], arg0)) return ScriptInterop::InteropStatus::UnsupportedType;
+        Texture2D* arg1{};
+        if (!ScriptInterop::ReadArgument(args[1], arg1)) return ScriptInterop::InteropStatus::UnsupportedType;
+        return ScriptInterop::WriteResult(instance->SetComputeTexture(arg0, arg1), Reflection::ValueKind::Bool, output, stringStorage);
+    }
+
+    //按原生 ABI 直接传值调用 InstanceDrawList.SetComputeTexture
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeValue_InstanceDrawList_SetComputeTexture_6(Object* object, uint32 value0, Texture2D* value1, void* output)
+    {
+        try
+        {
+            auto* instance = static_cast<InstanceDrawList*>(object);
+            ScriptInterop::WriteDirectValue(instance->SetComputeTexture(value0, value1), output);
+            return ScriptInterop::InteropStatus::Ok;
+        }
+        catch (...) { return ScriptInterop::InteropStatus::InvocationFailed; }
+    }
+
+    //封送并调用 InstanceDrawList.SetComputeTexture
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_InstanceDrawList_SetComputeTexture_6(Object* object, const void* input0, const void* input1, void* output)
+    {
+        try
+        {
+            InstanceDrawList* instance = static_cast<InstanceDrawList*>(object);
+            uint32 arg0{};
+            if (!ScriptInterop::ReadDirectValue(input0, arg0)) return ScriptInterop::InteropStatus::InvalidArgument;
+            Texture2D* arg1{};
+            if (!ScriptInterop::ReadDirectValue(input1, arg1)) return ScriptInterop::InteropStatus::InvalidArgument;
+            ScriptInterop::WriteDirectValue(instance->SetComputeTexture(arg0, arg1), output);
+            return ScriptInterop::InteropStatus::Ok;
+        }
+        catch (...) { return ScriptInterop::InteropStatus::InvocationFailed; }
+    }
+
+    //调用 InstanceDrawList.AddComputeDispatch 方法
+    static Reflection::Value Invoke_InstanceDrawList_AddComputeDispatch_7(Object* object, std::span<const Reflection::Value> args, bool& success)
+    {
+        success = false;
+        InstanceDrawList* instance = static_cast<InstanceDrawList*>(object);
+        if (!instance || args.size() != 2) return Reflection::Value();
+
+        uint32 arg0{};
+        if (!Reflection::SetFromValue(arg0, args[0])) return Reflection::Value();
+        uint32 arg1{};
+        if (!Reflection::SetFromValue(arg1, args[1])) return Reflection::Value();
+        auto result = instance->AddComputeDispatch(arg0, arg1);
+        success = true;
+        return Reflection::ToValue(result);
+    }
+
+    //直接调用 InstanceDrawList.AddComputeDispatch 的 ABI 入口
+    static ScriptInterop::InteropStatus InvokeAbi_InstanceDrawList_AddComputeDispatch_7(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
+    {
+        InstanceDrawList* instance = static_cast<InstanceDrawList*>(object);
+        uint32 arg0{};
+        if (!ScriptInterop::ReadArgument(args[0], arg0)) return ScriptInterop::InteropStatus::UnsupportedType;
+        uint32 arg1{};
+        if (!ScriptInterop::ReadArgument(args[1], arg1)) return ScriptInterop::InteropStatus::UnsupportedType;
+        return ScriptInterop::WriteResult(instance->AddComputeDispatch(arg0, arg1), Reflection::ValueKind::Bool, output, stringStorage);
+    }
+
+    //按原生 ABI 直接传值调用 InstanceDrawList.AddComputeDispatch
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeValue_InstanceDrawList_AddComputeDispatch_7(Object* object, uint32 value0, uint32 value1, void* output)
+    {
+        try
+        {
+            auto* instance = static_cast<InstanceDrawList*>(object);
+            ScriptInterop::WriteDirectValue(instance->AddComputeDispatch(value0, value1), output);
+            return ScriptInterop::InteropStatus::Ok;
+        }
+        catch (...) { return ScriptInterop::InteropStatus::InvocationFailed; }
+    }
+
+    //封送并调用 InstanceDrawList.AddComputeDispatch
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_InstanceDrawList_AddComputeDispatch_7(Object* object, const void* input0, const void* input1, void* output)
+    {
+        try
+        {
+            InstanceDrawList* instance = static_cast<InstanceDrawList*>(object);
+            uint32 arg0{};
+            if (!ScriptInterop::ReadDirectValue(input0, arg0)) return ScriptInterop::InteropStatus::InvalidArgument;
+            uint32 arg1{};
+            if (!ScriptInterop::ReadDirectValue(input1, arg1)) return ScriptInterop::InteropStatus::InvalidArgument;
+            ScriptInterop::WriteDirectValue(instance->AddComputeDispatch(arg0, arg1), output);
+            return ScriptInterop::InteropStatus::Ok;
+        }
+        catch (...) { return ScriptInterop::InteropStatus::InvocationFailed; }
+    }
+
     //调用 InstanceDrawList.SubmitIndirect 方法
-    static Reflection::Value Invoke_InstanceDrawList_SubmitIndirect_6(Object* object, std::span<const Reflection::Value> args, bool& success)
+    static Reflection::Value Invoke_InstanceDrawList_SubmitIndirect_8(Object* object, std::span<const Reflection::Value> args, bool& success)
     {
         success = false;
         InstanceDrawList* instance = static_cast<InstanceDrawList*>(object);
@@ -7099,7 +7209,7 @@ public:
     }
 
     //直接调用 InstanceDrawList.SubmitIndirect 的 ABI 入口
-    static ScriptInterop::InteropStatus InvokeAbi_InstanceDrawList_SubmitIndirect_6(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
+    static ScriptInterop::InteropStatus InvokeAbi_InstanceDrawList_SubmitIndirect_8(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
     {
         InstanceDrawList* instance = static_cast<InstanceDrawList*>(object);
         float32* arg0{};
@@ -7110,7 +7220,7 @@ public:
     }
 
     //按原生 ABI 直接传值调用 InstanceDrawList.SubmitIndirect
-    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeValue_InstanceDrawList_SubmitIndirect_6(Object* object, float32* value0, int32 value1, void* output)
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeValue_InstanceDrawList_SubmitIndirect_8(Object* object, float32* value0, int32 value1, void* output)
     {
         try
         {
@@ -7122,7 +7232,7 @@ public:
     }
 
     //封送并调用 InstanceDrawList.SubmitIndirect
-    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_InstanceDrawList_SubmitIndirect_6(Object* object, const void* input0, const void* input1, void* output)
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_InstanceDrawList_SubmitIndirect_8(Object* object, const void* input0, const void* input1, void* output)
     {
         try
         {
@@ -7138,7 +7248,7 @@ public:
     }
 
     //调用 InstanceDrawList.Clear 方法
-    static Reflection::Value Invoke_InstanceDrawList_Clear_7(Object* object, std::span<const Reflection::Value> args, bool& success)
+    static Reflection::Value Invoke_InstanceDrawList_Clear_9(Object* object, std::span<const Reflection::Value> args, bool& success)
     {
         success = false;
         InstanceDrawList* instance = static_cast<InstanceDrawList*>(object);
@@ -7150,7 +7260,7 @@ public:
     }
 
     //直接调用 InstanceDrawList.Clear 的 ABI 入口
-    static ScriptInterop::InteropStatus InvokeAbi_InstanceDrawList_Clear_7(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
+    static ScriptInterop::InteropStatus InvokeAbi_InstanceDrawList_Clear_9(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
     {
         InstanceDrawList* instance = static_cast<InstanceDrawList*>(object);
         instance->Clear();
@@ -7159,7 +7269,7 @@ public:
     }
 
     //封送并调用 InstanceDrawList.Clear
-    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_InstanceDrawList_Clear_7(Object* object)
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_InstanceDrawList_Clear_9(Object* object)
     {
         try
         {
@@ -16844,6 +16954,8 @@ namespace Reflection
                 FieldInfo("instances", "List<MeshInstanceData>", Reflection::FieldKind::Unsupported, false, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, Reflection::FieldKind::Unsupported, false, Reflection::ValueKind::Empty, nullptr, nullptr, nullptr),
                 FieldInfo("drawParameters", "List<float32>", Reflection::FieldKind::Array, false, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, Reflection::FieldKind::Unsupported, false, Reflection::ValueKind::Empty, nullptr, nullptr, nullptr),
                 FieldInfo("indirect", "std::shared_ptr<IndirectBatch>", Reflection::FieldKind::Unsupported, false, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, Reflection::FieldKind::Unsupported, false, Reflection::ValueKind::Empty, nullptr, nullptr, nullptr),
+                FieldInfo("computeBindings", "ComputeDispatch", Reflection::FieldKind::Unsupported, false, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, Reflection::FieldKind::Unsupported, false, Reflection::ValueKind::Empty, nullptr, nullptr, nullptr),
+                FieldInfo("computeDispatches", "List<ComputeDispatch>", Reflection::FieldKind::Unsupported, false, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, Reflection::FieldKind::Unsupported, false, Reflection::ValueKind::Empty, nullptr, nullptr, nullptr),
                 FieldInfo("drawQueue", "DrawQueue", Reflection::FieldKind::UInt32, false, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, Reflection::FieldKind::Unsupported, false, Reflection::ValueKind::Empty, nullptr, nullptr, nullptr),
                 FieldInfo("drawSubQueue", "int32", Reflection::FieldKind::Int32, false, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, Reflection::FieldKind::Unsupported, false, Reflection::ValueKind::Empty, nullptr, nullptr, nullptr),
             });
@@ -16856,8 +16968,10 @@ namespace Reflection
                 MethodInfo("Submit", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>(), ReflectionGeneratedAccess::Invoke_InstanceDrawList_Submit_3, ReflectionGeneratedAccess::InvokeAbi_InstanceDrawList_Submit_3, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_Submit_3), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_Submit_3)),
                 MethodInfo("ConfigureIndirect", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>{ ParameterInfo("source", "std::string", Reflection::ValueKind::String), ParameterInfo("headerWords", "uint32", Reflection::ValueKind::UInt32), ParameterInfo("commandCount", "uint32", Reflection::ValueKind::UInt32), ParameterInfo("outputWords", "uint32", Reflection::ValueKind::UInt32), ParameterInfo("groupsX", "uint32", Reflection::ValueKind::UInt32), ParameterInfo("groupsY", "uint32", Reflection::ValueKind::UInt32), ParameterInfo("groupsZ", "uint32", Reflection::ValueKind::UInt32) }, ReflectionGeneratedAccess::Invoke_InstanceDrawList_ConfigureIndirect_4, ReflectionGeneratedAccess::InvokeAbi_InstanceDrawList_ConfigureIndirect_4, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_ConfigureIndirect_4), nullptr),
                 MethodInfo("SetIndirectData", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>{ ParameterInfo("data", "float32*", Reflection::ValueKind::Pointer), ParameterInfo("count", "int32", Reflection::ValueKind::Int32) }, ReflectionGeneratedAccess::Invoke_InstanceDrawList_SetIndirectData_5, ReflectionGeneratedAccess::InvokeAbi_InstanceDrawList_SetIndirectData_5, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_SetIndirectData_5), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeValue_InstanceDrawList_SetIndirectData_5)),
-                MethodInfo("SubmitIndirect", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>{ ParameterInfo("data", "float32*", Reflection::ValueKind::Pointer), ParameterInfo("count", "int32", Reflection::ValueKind::Int32) }, ReflectionGeneratedAccess::Invoke_InstanceDrawList_SubmitIndirect_6, ReflectionGeneratedAccess::InvokeAbi_InstanceDrawList_SubmitIndirect_6, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_SubmitIndirect_6), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeValue_InstanceDrawList_SubmitIndirect_6)),
-                MethodInfo("Clear", "void", Reflection::ValueKind::Empty, List<ParameterInfo>(), ReflectionGeneratedAccess::Invoke_InstanceDrawList_Clear_7, ReflectionGeneratedAccess::InvokeAbi_InstanceDrawList_Clear_7, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_Clear_7), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_Clear_7)),
+                MethodInfo("SetComputeTexture", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>{ ParameterInfo("slot", "uint32", Reflection::ValueKind::UInt32), ParameterInfo("texture", "Texture2D*", Reflection::ValueKind::Pointer) }, ReflectionGeneratedAccess::Invoke_InstanceDrawList_SetComputeTexture_6, ReflectionGeneratedAccess::InvokeAbi_InstanceDrawList_SetComputeTexture_6, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_SetComputeTexture_6), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeValue_InstanceDrawList_SetComputeTexture_6)),
+                MethodInfo("AddComputeDispatch", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>{ ParameterInfo("firstGroup", "uint32", Reflection::ValueKind::UInt32), ParameterInfo("groupCount", "uint32", Reflection::ValueKind::UInt32) }, ReflectionGeneratedAccess::Invoke_InstanceDrawList_AddComputeDispatch_7, ReflectionGeneratedAccess::InvokeAbi_InstanceDrawList_AddComputeDispatch_7, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_AddComputeDispatch_7), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeValue_InstanceDrawList_AddComputeDispatch_7)),
+                MethodInfo("SubmitIndirect", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>{ ParameterInfo("data", "float32*", Reflection::ValueKind::Pointer), ParameterInfo("count", "int32", Reflection::ValueKind::Int32) }, ReflectionGeneratedAccess::Invoke_InstanceDrawList_SubmitIndirect_8, ReflectionGeneratedAccess::InvokeAbi_InstanceDrawList_SubmitIndirect_8, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_SubmitIndirect_8), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeValue_InstanceDrawList_SubmitIndirect_8)),
+                MethodInfo("Clear", "void", Reflection::ValueKind::Empty, List<ParameterInfo>(), ReflectionGeneratedAccess::Invoke_InstanceDrawList_Clear_9, ReflectionGeneratedAccess::InvokeAbi_InstanceDrawList_Clear_9, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_Clear_9), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_InstanceDrawList_Clear_9)),
             });
 
         RegisterTypeFields(Material::StaticType(),

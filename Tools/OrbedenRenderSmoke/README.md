@@ -19,6 +19,8 @@ Temp/RenderSmoke/Debug/OrbedenRenderSmoke.exe --graphics-api vulkan
 
 覆盖参数快照、流式缓冲同帧更新与跨帧保留、CCW 剔除、纹理采样、HDR / 深度复制、显示输出、实例输入、屏幕与离屏片元坐标，以及附加窗口和 ImGui 动态字体。随后用真实资源导入器编译模板中的全部 `.orbshader` 及其几何变体。构建还会检查 Player 入口源码。
 
+计算纹理检查在同一个存储缓冲上分两段切换只读纹理，验证非连续槽、缺失绑定、跨帧纹理更新和图形采样槽恢复。
+
 资源缓存检查包含同帧采样槽切换、已采样纹理的更新与恢复，以及连续空等待后继续绘制；深度回读也会覆盖命令缓冲切换后的绑定恢复。
 
 需要 Windows x64 图形会话与对应驱动；Vulkan 还需要支持 1.3、Dynamic Rendering、Synchronization2 和非实心填充的设备。测试不替代完整场景画面对比、Editor 交互回归或 Player 打包验证。

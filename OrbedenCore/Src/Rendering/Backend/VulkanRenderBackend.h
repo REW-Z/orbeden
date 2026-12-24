@@ -65,7 +65,8 @@ public:
     DrawParameterLayout GetDrawParameterLayout(GpuShaderProgramID program) const override;
     bool BindDrawParameterRange(GpuVertexBufferID id, usize byteOffset, usize count) override;
     void DrawIndexed(uint32 indexStart, uint32 indexCount) override;
-    bool DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header) override;
+    bool DispatchAndDrawIndexed(const std::shared_ptr<const IndirectBatch>& batch, std::span<const float32> header,
+        std::span<const GpuComputeDispatch> dispatches = {}) override;
     void DrawIndexedInstanced(uint32 indexStart, uint32 indexCount, uint32 instanceCount) override;
     bool SupportsInstancing() const override;
     uint32 GetFragmentTextureUnitCount() const override;

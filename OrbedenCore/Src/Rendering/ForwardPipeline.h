@@ -68,6 +68,7 @@ private:
     World* frameWorld = nullptr;
 
     //实例数据构建的复用容器，稳态只清空不收缩。
+    List<GpuComputeDispatch> computeScratch;
     List<GpuMeshInstance> instanceScratch;
     List<DrawParameterData> drawParameterScratch;
     List<GpuTrailInstance> trailInstanceScratch;
