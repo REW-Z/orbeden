@@ -239,8 +239,9 @@ Orbeden 使用右手坐标系，`+Y` 向上，局部前方为 `-Z`。光源方�
 
 材质用浮点槽传递以世界单位表示的 `u_PlanetRadius`、`u_OriginHeight`、`u_LightRange` 和四个递增分组高度 `u_LightTop0` ～ `u_LightTop3`。半径、范围和首组上限须大于零。预计算程序在引入 `Builtin/atmosphere_light.orbinc` 之前定义 `ORBEDEN_ATMOSPHERE_LIGHT_WRITE`，按主光方向构造正交基。引擎传入 `u_CameraPosition`、`u_LightDirection` 与全局盘面宽度 `u_AtmosphereLightSize`。
 
-- RGBA16F 目标左侧占宽度的 80%，四通道保存四组向阳侧光学厚度。右侧从低到高纵向排列四张局部切片。每片 RG 保存实际介质上下半层的光学厚度，R 为下半层。BA 保存组内归一化的底、顶高度，两者均预乘该列总光学厚度。
-- 接收材质可通过 `AtmosphereLightTransmission(worldPosition)` 查询透光率。距离从局部半径的 70% 到 100% 时线性混合两档。未启用时返回 1。使用 `ORBEDEN_APPLY_SHADOW` 的材质已经乘过直射光透过率。
+- 全局盘面外的像素 `(0, 0)` 保存投影平面的旋转。将自定义横轴在 `AtmosphereLightBasis` 前两列上的单位向量传给 `PackAtmosphereLightRotation`，把结果写入该像素。无旋转时传 `vec2(1, 0)`。写入端和接收端均用 `UnpackAtmosphereLightRotation` 解码，再调用 `RotateAtmosphereLightBasis` 旋转坐标基。
+- RGBA16F 目标左侧占宽度的 80%，四通道保存四组向阳侧光学厚度的平方根，接收端在双线性过滤后平方还原。右侧从低到高纵向排列四张局部切片。每片 RG 保存实际介质上下半层的光学厚度，R 为下半层。BA 保存组内归一化的底、顶高度，两者均预乘该列总光学厚度。
+- 接收材质可通过 `AtmosphereLightTransmission(worldPosition)` 查询透光率。需要全局盘面的光学厚度时调用 `AtmosphereLightTransmission(worldPosition, true, farDepth)`。距离从局部半径的 70% 到 100% 时线性混合两档透光率。未启用时返回 1。使用 `ORBEDEN_APPLY_SHADOW` 的材质已经乘过直射光透过率。
 
 ## 7. 阴影与雾的使用边界
 

@@ -11,6 +11,13 @@ mat3 AtmosphereLightBasis(vec3 direction)
     return mat3(x, cross(sun, x), sun);
 }
 
+//按图集记录的平面方向旋转投影基
+mat3 RotateAtmosphereLightBasis(mat3 basis, vec2 rotation)
+{
+    vec3 x = basis[0] * rotation.x + basis[1] * rotation.y;
+    return mat3(x, cross(basis[2], x), basis[2]);
+}
+
 //将局部采样格锁定到太阳平面的整像素
 vec2 AtmosphereLightCenter(mat3 basis, vec3 eye, vec4 volume, float size)
 {
@@ -19,7 +26,21 @@ vec2 AtmosphereLightCenter(mat3 basis, vec3 eye, vec4 volume, float size)
     return round((radial * basis).xy / pitch) * pitch;
 }
 
-#ifndef ORBEDEN_ATMOSPHERE_LIGHT_WRITE
+//用半精度可精确表示的两组整数还原投影方向
+vec2 UnpackAtmosphereLightRotation(vec4 orientation)
+{
+    return (orientation.xy + orientation.zw / 4096.0) / 2048.0;
+}
+
+#ifdef ORBEDEN_ATMOSPHERE_LIGHT_WRITE
+//将平面旋转的高低位分别限制在正负 2048 以内
+vec4 PackAtmosphereLightRotation(vec2 rotation)
+{
+    vec2 scaled = rotation * 2048.0;
+    vec2 whole = round(scaled);
+    return vec4(whole, round((scaled - whole) * 4096.0));
+}
+#else
 uniform sampler2D u_AtmosphereLightTexture;
 uniform int u_AtmosphereLightEnabled;
 //球体半径、原点海拔、近景半径和线性过渡起点
@@ -28,9 +49,10 @@ uniform vec4 u_AtmosphereLightBands;
 uniform vec3 u_AtmosphereLightEye;
 uniform vec3 u_AtmosphereLightDirection;
 
-//按受光点所在高度积分光学厚度，线性混合两档透光率
-float AtmosphereLightTransmission(vec3 position)
+//按受光点高度积分两档透光率，按需读取大尺度光学厚度
+float AtmosphereLightTransmission(vec3 position, bool sampleEnvelope, out float farDepth)
 {
+    farDepth = 0.0;
     if (u_AtmosphereLightEnabled == 0)
     {
         return 1.0;
@@ -38,8 +60,13 @@ float AtmosphereLightTransmission(vec3 position)
     vec4 volume = u_AtmosphereLightVolume;
     vec4 tops = u_AtmosphereLightBands;
     vec3 radial = position + vec3(0.0, volume.x + volume.y, 0.0);
-    mat3 basis = AtmosphereLightBasis(u_AtmosphereLightDirection);
+
+    //从全局盘面外的角像素读取投影方向
+    vec4 orientation = texelFetch(u_AtmosphereLightTexture, ivec2(0), 0);
+    mat3 basis = RotateAtmosphereLightBasis(AtmosphereLightBasis(u_AtmosphereLightDirection),
+        UnpackAtmosphereLightRotation(orientation));
     vec3 p = radial * basis;
+
     //背向太阳的射线先下降到切点，再沿向阳侧上升
     float height = (p.z < 0.0 ? length(p.xy) : length(radial)) - volume.x;
     if (height >= tops.w)
@@ -51,13 +78,13 @@ float AtmosphereLightTransmission(vec3 position)
     float size = float(textureSize(u_AtmosphereLightTexture, 0).y);
     float fade = clamp((distance(position, u_AtmosphereLightEye) - volume.w) / (volume.z - volume.w), 0.0, 1.0);
 
-    //全局四组柱积分共用一次双线性采样
-    float farDepth = 0.0;
-    if (fade > 0.0)
+    //双线性过滤四组柱光深的平方根，再按剩余层厚积分
+    if (sampleEnvelope || fade > 0.0)
     {
         vec2 uv = 0.5 + 0.5 * p.xy / (volume.x + tops.w);
         uv = clamp(uv, 0.5 / size, 1.0 - 0.5 / size);
-        farDepth = dot(textureLod(u_AtmosphereLightTexture, uv * vec2(0.8, 1.0), 0.0), remaining);
+        vec4 depth = textureLod(u_AtmosphereLightTexture, uv * vec2(0.8, 1.0), 0.0);
+        farDepth = dot(depth * depth, remaining);
     }
 
     //限制双线性过滤范围到当前切片
@@ -82,6 +109,13 @@ float AtmosphereLightTransmission(vec3 position)
         }
     }
     return mix(exp(-nearDepth), exp(-farDepth), fade);
+}
+
+//只查询接收点的直射透光率
+float AtmosphereLightTransmission(vec3 position)
+{
+    float farDepth;
+    return AtmosphereLightTransmission(position, false, farDepth);
 }
 #endif
 #endif
