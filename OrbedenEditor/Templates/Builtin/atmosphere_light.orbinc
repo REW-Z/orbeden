@@ -1,0 +1,87 @@
+--------frag
+#ifndef ORBEDEN_ATMOSPHERE_LIGHT_INCLUDED
+#define ORBEDEN_ATMOSPHERE_LIGHT_INCLUDED
+
+//将球面介质投影到垂直于太阳方向的平面
+mat3 AtmosphereLightBasis(vec3 direction)
+{
+    vec3 sun = normalize(-direction);
+    vec3 axis = abs(sun.z) < 0.96 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 x = normalize(cross(axis, sun));
+    return mat3(x, cross(sun, x), sun);
+}
+
+//将局部采样格锁定到太阳平面的整像素
+vec2 AtmosphereLightCenter(mat3 basis, vec3 eye, vec4 volume, float size)
+{
+    vec3 radial = eye + vec3(0.0, volume.x + volume.y, 0.0);
+    float pitch = 8.0 * volume.z / size;
+    return round((radial * basis).xy / pitch) * pitch;
+}
+
+#ifndef ORBEDEN_ATMOSPHERE_LIGHT_WRITE
+uniform sampler2D u_AtmosphereLightTexture;
+uniform int u_AtmosphereLightEnabled;
+//球体半径、原点海拔、近景半径和线性过渡起点
+uniform vec4 u_AtmosphereLightVolume;
+uniform vec4 u_AtmosphereLightBands;
+uniform vec3 u_AtmosphereLightEye;
+uniform vec3 u_AtmosphereLightDirection;
+
+//按受光点所在高度积分光学厚度，线性混合两档透光率
+float AtmosphereLightTransmission(vec3 position)
+{
+    if (u_AtmosphereLightEnabled == 0)
+    {
+        return 1.0;
+    }
+    vec4 volume = u_AtmosphereLightVolume;
+    vec4 tops = u_AtmosphereLightBands;
+    vec3 radial = position + vec3(0.0, volume.x + volume.y, 0.0);
+    mat3 basis = AtmosphereLightBasis(u_AtmosphereLightDirection);
+    vec3 p = radial * basis;
+    //背向太阳的射线先下降到切点，再沿向阳侧上升
+    float height = (p.z < 0.0 ? length(p.xy) : length(radial)) - volume.x;
+    if (height >= tops.w)
+    {
+        return 1.0;
+    }
+    vec4 bottom = vec4(0.0, tops.xyz);
+    vec4 remaining = clamp((tops - max(height, 0.0)) / (tops - bottom), 0.0, 1.0);
+    float size = float(textureSize(u_AtmosphereLightTexture, 0).y);
+    float fade = clamp((distance(position, u_AtmosphereLightEye) - volume.w) / (volume.z - volume.w), 0.0, 1.0);
+
+    //全局四组柱积分共用一次双线性采样
+    float farDepth = 0.0;
+    if (fade > 0.0)
+    {
+        vec2 uv = 0.5 + 0.5 * p.xy / (volume.x + tops.w);
+        uv = clamp(uv, 0.5 / size, 1.0 - 0.5 / size);
+        farDepth = dot(textureLod(u_AtmosphereLightTexture, uv * vec2(0.8, 1.0), 0.0), remaining);
+    }
+
+    //限制双线性过滤范围到当前切片
+    float nearDepth = 0.0;
+    if (fade < 1.0)
+    {
+        vec2 center = AtmosphereLightCenter(basis, u_AtmosphereLightEye, volume, size);
+        vec2 uv = 0.5 + 0.5 * (p.xy - center) / volume.z;
+        uv = clamp(uv, 2.0 / size, 1.0 - 2.0 / size);
+        uv = vec2(0.8, 0.0) + uv * vec2(0.2, 0.25);
+        for (int i = 0; i < 4; ++i)
+        {
+            if (remaining[i] <= 0.0)
+            {
+                continue;
+            }
+            //用山坡或机体的片元海拔裁剪实际云柱，穿出云顶后只保留更高层
+            vec4 column = textureLod(u_AtmosphereLightTexture, uv + vec2(0.0, 0.25 * float(i)), 0.0);
+            float h = (1.0 - remaining[i]) * (column.r + column.g);
+            float above = (column.a - h) / max(column.a - column.b, 1.0e-6);
+            nearDepth += dot(column.rg, clamp(above * 2.0 - vec2(1.0, 0.0), 0.0, 1.0));
+        }
+    }
+    return mix(exp(-nearDepth), exp(-farDepth), fade);
+}
+#endif
+#endif

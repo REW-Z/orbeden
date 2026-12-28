@@ -83,6 +83,7 @@ void main()
     vec3 diffuse = albedo * (1.0 - fresnel);
 
     vec3 ambient = u_AmbientColor.rgb * albedo;
+    ambient *= mix(0.72, 1.0, AtmosphereLightTransmission(v_WorldPosition));
     vec3 direct = (diffuse + specular) * nDotL * u_LightColor.rgb * max(u_LightIntensity, 0.0);
     ORBEDEN_APPLY_SHADOW(direct, v_WorldPosition, normal);
     float roughness = pow(2.0 / (specularPower + 2.0), 0.25);

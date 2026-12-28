@@ -154,6 +154,7 @@ void AtmosphereRenderer::ReleaseTargets()
         backend->DeleteRenderTarget(aerialOpticalDepthTarget);
         backend->DeleteRenderTarget(skyTarget);
         backend->DeleteRenderTarget(skyReflectionTarget);
+        backend->DeleteRenderTarget(lightTarget);
         for (int32 i = 0; i < 3; ++i)
         {
             backend->DeleteRenderTarget(overlayTargets[i]);
@@ -168,6 +169,9 @@ void AtmosphereRenderer::ReleaseTargets()
     aerialOpticalDepthTarget = GpuRenderTargetID();
     skyTarget = GpuRenderTargetID();
     skyReflectionTarget = GpuRenderTargetID();
+    lightTarget = {};
+    lightTexture = {};
+    lightActive = false;
     overlayFront = overlayPrevious = -1;
     overlaySource = overlayProgram = overlayStrip = 0;
     overlayFrameTime = overlayStart = overlayPublished = reflectionTime = -1.0f;
@@ -649,6 +653,7 @@ void AtmosphereRenderer::UpdateSkyOverlay(const GpuMaterial& layer, const Render
     backend->BindShaderProgram(program);
     const GpuShaderBindings& bindings = found->second;
     layer.BindProperties(*backend, bindings);
+    BindLight(bindings.atmosphereLightSlot);
     BindMaterialUniforms();
     BindMaterialTextures(bindings.atmosphereRadianceSlot, bindings.atmosphereOpticalDepthSlot,
         bindings.atmosphereTransmittanceSlot, bindings.atmosphereMultipleScatteringSlot);
@@ -702,6 +707,84 @@ void AtmosphereRenderer::UpdateSkyOverlay(const GpuMaterial& layer, const Render
     }
 }
 
+
+//准备全局二维透光数据和局部体积缓存
+void AtmosphereRenderer::UpdateLight(const GpuMaterial& layer, const RenderCamera& camera, const RenderDirectionalLight& light)
+{
+    const auto program = layer.shader->passes.back().shaderProgram;
+    const auto found = layer.shader->programBindings.find(program.id);
+    if (found == layer.shader->programBindings.end() || found->second.textureCount > backend->GetFragmentTextureUnitCount()
+        || !quad.EnsureReady())
+    {
+        return;
+    }
+
+    //从覆盖层读取球面参考系、局部半径和四层边界
+    const Material& material = *layer.source;
+    float32 range = material.GetFloat("u_LightRange");
+    lightVolume = { material.GetFloat("u_PlanetRadius"), material.GetFloat("u_OriginHeight"), range, 0.7f * range };
+    lightBands = { material.GetFloat("u_LightTop0"), material.GetFloat("u_LightTop1"),
+        material.GetFloat("u_LightTop2"), material.GetFloat("u_LightTop3") };
+    if (!(lightVolume.r > 0 && lightVolume.b > 0 && lightBands.r > 0 && lightBands.r < lightBands.g
+        && lightBands.g < lightBands.b && lightBands.b < lightBands.a))
+    {
+        return;
+    }
+
+    //左侧为全局盘面，右侧纵向排列四组局部切片
+    constexpr int32 size = 768;
+    constexpr int32 width = size + size / 4;
+    if (!lightTarget.IsValid() && !CreateLutTarget(width, size, lightTarget, lightTexture))
+    {
+        ReportResourceError("Failed to allocate the atmosphere light cache.");
+        return;
+    }
+    PROFILE("Render/Atmosphere/Light");
+    backend->ProfileGpuStage("Render/GpuStage/AtmosphereLuts");
+    RenderPassDesc pass;
+    pass.width = width;
+    pass.height = size;
+    pass.renderTarget = lightTarget;
+    pass.clearMode = ClearMode::ColorOnly;
+    pass.clearColor = { 0, 0, 0, 0 };
+    backend->BeginPass(pass);
+    auto& state = backend->GetPipelineState();
+    state.depthTest = state.depthWrite = state.blend = false;
+    state.cull = CullMode::None;
+    backend->BindShaderProgram(program);
+    layer.BindProperties(*backend, found->second);
+    lightEye = camera.position;
+    lightDirection = light.direction;
+    auto& parameters = backend->GetParameters();
+    parameters.SetVector3("u_CameraPosition", lightEye);
+    parameters.SetVector3("u_LightDirection", lightDirection);
+    parameters.SetFloat("u_AtmosphereLightSize", float32(size));
+    backend->BindVertexInput(quad.GetVertexInput());
+    backend->DrawIndexed(0, 6);
+    backend->EndPass();
+    backend->ProfileGpuStage("Render/GpuStage/AtmosphereLight");
+    lightActive = true;
+}
+
+//按当前相机绑定光照参数，未启用时使用占位纹理
+void AtmosphereRenderer::BindLight(int32 slot)
+{
+    if (slot < 0)
+    {
+        return;
+    }
+    auto& parameters = backend->GetParameters();
+    parameters.SetInt("u_AtmosphereLightTexture", slot);
+    backend->BindTexture(slot, lightActive ? lightTexture : neutralTexture);
+    parameters.SetInt("u_AtmosphereLightEnabled", lightActive ? 1 : 0);
+    if (lightActive)
+    {
+        parameters.SetColor("u_AtmosphereLightVolume", lightVolume);
+        parameters.SetColor("u_AtmosphereLightBands", lightBands);
+        parameters.SetVector3("u_AtmosphereLightEye", lightEye);
+        parameters.SetVector3("u_AtmosphereLightDirection", lightDirection);
+    }
+}
 
 //按当前大气状态生成全方向 HDR 反射贴图
 bool AtmosphereRenderer::UpdateSkyReflection(float32 time)
@@ -967,11 +1050,18 @@ bool AtmosphereRenderer::PrepareCamera(const RenderScene& scene, const RenderCam
     overlayDrawn = false;
     overlayActive = false;
     skyReflectionActive = false;
+    lightActive = false;
     frame = AtmosphereFrame();
     if (!backend) return false;
 
     AtmosphereFrame built;
-    if (!BuildFrame(scene, camera, mainLight, built)) return false;
+    bool validFrame = BuildFrame(scene, camera, mainLight, built);
+    bool needLight = skyOverlay && mainLight && skyOverlay->shader->passes.size() == 3;
+    if (needLight && (!validFrame || (!built.fogActive && !built.skyActive)))
+    {
+        UpdateLight(*skyOverlay, camera, *mainLight);
+    }
+    if (!validFrame) return false;
     if (!built.fogActive && !built.skyActive && !built.denseFogActive) return false;
 
     frame = built;
@@ -1001,6 +1091,10 @@ bool AtmosphereRenderer::PrepareCamera(const RenderScene& scene, const RenderCam
         && UpdateMultipleScattering()
         && (!frame.fogActive || frame.cameraHeightKm >= 16.0f || UpdateAerial(quality))
         && (!frame.skyActive || frame.cameraHeightKm >= 16.0f || UpdateSky(quality));
+    if (needLight)
+    {
+        UpdateLight(*skyOverlay, camera, *mainLight);
+    }
     if (ready)
     {
         //反射来源自动跟随当前程序化天空

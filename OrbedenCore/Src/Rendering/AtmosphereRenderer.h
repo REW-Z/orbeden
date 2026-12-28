@@ -132,6 +132,15 @@ private:
     GpuRenderTargetID overlayTargets[3]{};
     GpuTextureID overlayTextures[3]{};
     int32 overlayFront = -1;
+    //每台相机在主场景绘制前生成太阳方向的介质光学厚度
+    GpuRenderTargetID lightTarget;
+    GpuTextureID lightTexture;
+    bool lightActive = false;
+    color lightVolume{};
+    color lightBands{};
+    vector3 lightEye{};
+    vector3 lightDirection{};
+
     int32 overlayPrevious = -1;
     int32 overlayStrip = 0;
     int32 overlaySource = 0;
@@ -193,6 +202,9 @@ private:
     //按天空状态更新反射方向贴图
     bool UpdateSkyReflection(float32 time);
 
+    //执行天空覆盖层提供的光照预计算
+    void UpdateLight(const GpuMaterial& layer, const RenderCamera& camera, const RenderDirectionalLight& light);
+
     //每帧最多绘制一个天空覆盖层条带
     void UpdateSkyOverlay(const GpuMaterial& layer, const RenderCamera& camera, const RenderDirectionalLight* light);
 
@@ -244,6 +256,9 @@ public:
 
     //提交当前反射贴图的方向基与地平线位置
     void BindSkyReflectionUniforms();
+
+    //绑定当前相机的大气光照
+    void BindLight(int32 slot);
 
     //向当前程序提交材质的空气透视参数
     void BindMaterialUniforms();

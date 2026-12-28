@@ -289,23 +289,20 @@ void ForwardPipeline::Render(const RenderScene& scene, const VisibleSet& visible
 
     //准备本相机的大气查找表，必须在主 Pass 之前完成
     backend->ProfileGpuStage("Render/GpuStage/Shadows");
-    //从可见的全屏折射材质中选取声明反射捕获入口的天空覆盖层
+    //提取全屏天空覆盖层，光照缓存独立于反射开关
     const GpuMaterial* skyOverlay = nullptr;
-    if (scene.renderSettings.reflectionIntensity > 0.0f && !scene.renderSettings.reflectionEnvironment.GetInstanceId().IsValid())
+    for (const RenderItem& item : visibleSet.renderItems)
     {
-        for (const RenderItem& item : visibleSet.renderItems)
+        if (item.drawQueue != DrawQueue::Refraction || !item.material || !(item.drawLayer & camera.drawLayerMask))
         {
-            if (item.drawQueue != DrawQueue::Refraction || !item.material || !(item.drawLayer & camera.drawLayerMask))
-            {
-                continue;
-            }
-            const GpuMaterial* material = gpuResourceManager.GetMaterial(item.material);
-            if (material && material->shader && material->shader->offscreenHalf && !material->shader->passes.empty()
-                && backend->HasShaderParameter(material->shader->passes.front().shaderProgram, "u_AtmosphereOverlayCapture"))
-            {
-                skyOverlay = material;
-                break;
-            }
+            continue;
+        }
+        const GpuMaterial* material = gpuResourceManager.GetMaterial(item.material);
+        if (material && material->shader && material->shader->offscreenHalf && !material->shader->passes.empty()
+            && backend->HasShaderParameter(material->shader->passes.front().shaderProgram, "u_AtmosphereOverlayCapture"))
+        {
+            skyOverlay = material;
+            break;
         }
     }
     atmosphere.PrepareCamera(scene, camera, mainLight, gpuResourceManager, skyOverlay);
@@ -778,6 +775,11 @@ bool ForwardPipeline::ExecuteUniformBatch(const DrawBatch& batch, const RenderSc
         //同一对象依次完成全部 Pass 再进入下一个对象，保持既有 Pass 顺序语义
         for (const GpuShaderPass& shaderPass : material.shader->passes)
         {
+            //大气光照已在不透明队列之前提交
+            if (material.shader->offscreenHalf && shaderPass.name == "AtmosphereLight")
+            {
+                break;
+            }
             if (!shaderPass.shaderProgram.IsValid())
             {
                 continue;
@@ -1161,6 +1163,7 @@ bool ForwardPipeline::BindDrawState(const DrawBatch& batch, const RenderScene& s
         parameters.SetInt("u_CameraDepthTexture", bindings.cameraDepthSlot);
         backend->BindDepthTexture(static_cast<uint32>(bindings.cameraDepthSlot), useCameraTextures ? camera.cameraDepthTexture : GpuDepthTextureID());
     }
+    atmosphere.BindLight(bindings.atmosphereLightSlot);
     if (bindings.atmosphereRadianceSlot >= 0 || bindings.atmosphereOpticalDepthSlot >= 0
         || bindings.atmosphereTransmittanceSlot >= 0 || bindings.atmosphereMultipleScatteringSlot >= 0)
     {

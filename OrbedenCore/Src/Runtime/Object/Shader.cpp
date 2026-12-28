@@ -101,6 +101,7 @@ namespace
             || uniformName == "u_OffscreenTexture"
             || uniformName == "u_CameraColorTexture"
             || uniformName == "u_CameraDepthTexture"
+            || uniformName == "u_AtmosphereLightTexture"
             || uniformName == "u_AtmosphereRadianceTexture"
             || uniformName == "u_AtmosphereOpticalDepthTexture"
             || uniformName == "u_AtmosphereTransmittanceTexture"

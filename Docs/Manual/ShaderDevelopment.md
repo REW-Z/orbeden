@@ -233,6 +233,15 @@ Orbeden 使用右手坐标系，`+Y` 向上，局部前方为 `-Z`。光源方�
 - 整图经纬度范围分别为 −π～π、−π/2～π/2，局部方向为 (cos 纬度 × cos 经度, sin 纬度, cos 纬度 × sin 经度)。用 `mat3(u_AtmosphereReflectionBasis)` 转到场景空间。
 - 反射覆盖层只更新后台条带，完整结果参与插值。专用纹理由管线管理，普通接收材质无需添加采样器。
 
+### 天空覆盖层的可选光照预计算
+
+同一覆盖层可以在合成 Pass 后声明第三个 Pass `AtmosphereLight`，由管线在该相机绘制场景前执行一次。需要可见的覆盖层和主方向光。关闭天空反射或指定手动环境贴图时仍会更新。预计算使用全屏四边形，不能读取相机颜色、深度、`u_OffscreenTexture` 或当前光照缓存。
+
+材质用浮点槽传递以世界单位表示的 `u_PlanetRadius`、`u_OriginHeight`、`u_LightRange` 和四个递增分组高度 `u_LightTop0` ～ `u_LightTop3`。半径、范围和首组上限须大于零。预计算程序在引入 `Builtin/atmosphere_light.orbinc` 之前定义 `ORBEDEN_ATMOSPHERE_LIGHT_WRITE`，按主光方向构造正交基。引擎传入 `u_CameraPosition`、`u_LightDirection` 与全局盘面宽度 `u_AtmosphereLightSize`。
+
+- RGBA16F 目标左侧占宽度的 80%，四通道保存四组向阳侧光学厚度。右侧从低到高纵向排列四张局部切片。每片 RG 保存实际介质上下半层的光学厚度，R 为下半层。BA 保存组内归一化的底、顶高度，两者均预乘该列总光学厚度。
+- 接收材质可通过 `AtmosphereLightTransmission(worldPosition)` 查询透光率。距离从局部半径的 70% 到 100% 时线性混合两档。未启用时返回 1。使用 `ORBEDEN_APPLY_SHADOW` 的材质已经乘过直射光透过率。
+
 ## 7. 阴影与雾的使用边界
 
 阴影宏复用现有级联阴影查询，内部已包含 `shadowStrength`。不要再乘一次强度或重复应用阴影。它使用片元导数，应在片元正常执行路径上调用，不放进由像素决定的条件分支。存在 alpha 裁剪时，优先在 `discard` 之前完成阴影查询。
@@ -287,7 +296,7 @@ geometry Standard
 - 离屏颜色目标为线性 RGBA16F，宽高分别取相机视口的一半并向上取整。每次写入前清为透明黑，关闭深度测试、深度写入和混合。只提供颜色附件。
 - 第二个 Pass 回到相机原视口，保留场景颜色和深度，使用该 Pass 的绘制状态。离屏纹理由管线绑定，线性过滤、边缘钳制。用 `textureSize(u_OffscreenTexture, 0)` 获取实际尺寸。跨分辨率采样请使用归一化坐标。
 - 在 `Refraction` 队列中，两次绘制均能读取原分辨率的相机快照。离屏结果只供同一对象紧随其后的合成使用，同尺寸目标复用，不保留帧历史。
-- 写入阶段不得读取离屏纹理。缺少合成、额外 Pass 或保留名称与采样器不匹配时，GPU 上传会报告错误。
+- 写入阶段不得读取离屏纹理。缺少合成、出现可选的第三个 `AtmosphereLight` 以外的额外 Pass 或保留名称与采样器不匹配时，GPU 上传会报告错误。
 
 ## 9. 性能与排查
 
