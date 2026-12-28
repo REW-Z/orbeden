@@ -642,7 +642,10 @@ void EditorSystem::Update(World& world, float deltaTime)
 
     //后台脚本构建的结算延迟到这里：完成回调发生在托管面板绘制中途，
     //切换程序集与进入 Play 都不能在那时做
-    if (scriptBuildCompleted) ApplyCompletedScriptBuild();
+    if (scriptBuildCompleted && AdvanceShaderRefresh())
+    {
+        ApplyCompletedScriptBuild();
+    }
 
     //Play 期间的改动不落盘，脏标记跟随 Play 状态；每帧赋值，异常路径也能自愈
     world.SetDirtyTrackingEnabled(!playMode.IsPlaying());
@@ -1173,6 +1176,7 @@ void EditorSystem::RequestRefresh()
         return;
     }
 
+    CollectRefreshShaders();
     scriptBuildRunning = true;
     projectStatus = "Refreshing project...";
     managedBridge.RequestScriptBuild(csproj, true,
@@ -1184,7 +1188,7 @@ void EditorSystem::RequestRefresh()
 void EditorSystem::CompleteScriptBuild(bool succeeded, bool cancelled, bool compiled, int32 reimportedCount)
 {
     //构建没在跑就丢弃：迟到或重复的结算不该改动状态
-    if (!scriptBuildRunning) return;
+    if (!scriptBuildRunning || scriptBuildCompleted) return;
 
     pendingScriptBuildResult.succeeded = succeeded;
     pendingScriptBuildResult.cancelled = cancelled;
@@ -1192,6 +1196,75 @@ void EditorSystem::CompleteScriptBuild(bool succeeded, bool cancelled, bool comp
     pendingScriptBuildResult.reimportedCount = reimportedCount;
     scriptBuildCompleted = true;
     RequestRepaint();
+}
+
+//登记项目图形着色器，让条件重导记录首次加载和包含文件的快照
+void EditorSystem::CollectRefreshShaders()
+{
+    PROFILE("Editor/Refresh/CollectShaders");
+    refreshShaderKeys.clear();
+    const auto root = InteropText::PathFromUtf8(project.GetContentRootPath());
+    std::error_code error;
+    for (std::filesystem::recursive_directory_iterator it(root, error), end; it != end && !error; it.increment(error))
+    {
+        const auto& path = it->path();
+        if (path.filename().generic_u8string().starts_with(u8'.') || (path.parent_path() == root && path.filename() == "RawContent"))
+        {
+            it.disable_recursion_pending();
+            continue;
+        }
+        if (path.extension() != ".orbshader" || !it->is_regular_file(error))
+        {
+            continue;
+        }
+
+        //提前载入仅在 Play 中按路径引用的 Shader，刷新后再取当前对象
+        std::string key = ToCleanPath(path.lexically_relative(root));
+        if (ResourceManager::Load<Shader>(key))
+        {
+            refreshShaderKeys.push_back(std::move(key));
+        }
+    }
+    if (error)
+    {
+        Log::Warning(("Shader refresh scan: " + error.message()).c_str());
+    }
+    std::sort(refreshShaderKeys.begin(), refreshShaderKeys.end());
+}
+
+//按真实绘制路径分帧预编译图形变体，缓存命中时继续检查下一项
+bool EditorSystem::AdvanceShaderRefresh()
+{
+    if (refreshShaderKeys.empty())
+    {
+        return true;
+    }
+    PROFILE("Editor/Refresh/PrecompileShaders");
+    auto* render = app.GetSystem<RenderSystem>();
+    if (!render || !pendingScriptBuildResult.succeeded || pendingScriptBuildResult.cancelled)
+    {
+        refreshShaderKeys.clear();
+        return true;
+    }
+
+    while (!refreshShaderKeys.empty())
+    {
+        std::string key = std::move(refreshShaderKeys.back());
+        refreshShaderKeys.pop_back();
+        Shader* shader = ResourceManager::Load<Shader>(key);
+        bool dirty = shader && shader->IsDirty();
+        if (!shader || !render->PrecompileShader(shader))
+        {
+            Log::Warning(("Shader precompile failed: " + key).c_str());
+        }
+        if (dirty && !refreshShaderKeys.empty())
+        {
+            projectStatus = "Precompiling shaders: " + key + " (" + std::to_string(refreshShaderKeys.size()) + " remaining)";
+            RequestRepaint();
+            return false;
+        }
+    }
+    return true;
 }
 
 //应用后台脚本构建的结算结果：重载程序集、写状态、必要时进 Play

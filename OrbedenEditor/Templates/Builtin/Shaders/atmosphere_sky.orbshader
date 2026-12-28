@@ -30,6 +30,9 @@ uniform vec4 u_AtmosphereSunRadiance;
 uniform vec4 u_AtmosphereGroundBackground;
 uniform vec4 u_AtmosphereSkySize;
 uniform int u_AtmosphereReflectionCapture;
+uniform vec4 u_AtmosphereOverlayWeights;
+uniform sampler2D u_AtmosphereOverlayPrevious;
+uniform sampler2D u_AtmosphereOverlayCurrent;
 uniform mat4 u_AtmosphereReflectionBasis;
 uniform float u_AtmosphereReflectionHorizon;
 uniform float u_AtmosphereReflectionTexelHeight;
@@ -223,6 +226,14 @@ void main()
         float solidAngle = AtmospherePi * sin(AtmosphereSunAngularRadius) * sin(AtmosphereSunAngularRadius);
         vec3 sunTransmittance = SampleSunDiskTransmittance(u_AtmosphereCameraHeightKm, mu);
         color += u_AtmosphereSunRadiance.rgb * sunTransmittance * sunCoverage * (1.0 - groundCoverage) / solidAngle;
+    }
+
+    //只在共享反射贴图中混合相邻两轮的预乘散射和不透明度
+    if (reflectionCapture && any(greaterThan(u_AtmosphereOverlayWeights.xy, vec2(0.0))))
+    {
+        vec4 layer = u_AtmosphereOverlayWeights.x * textureLod(u_AtmosphereOverlayPrevious, v_Uv, 0.0)
+            + u_AtmosphereOverlayWeights.y * textureLod(u_AtmosphereOverlayCurrent, v_Uv, 0.0);
+        color = color * (1.0 - layer.a) + layer.rgb;
     }
 
     //浓雾遮蔽天空，视线取天空方向，整幅天空只算一次

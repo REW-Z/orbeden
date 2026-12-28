@@ -35,6 +35,27 @@ namespace
     constexpr float32 SkyReflectionHeightStepKm = 0.02f;
     constexpr float32 SkyReflectionUpCos = 0.9999976f;
 
+    constexpr int32 OverlayWidth = SkyReflectionWidth / 2;
+    constexpr int32 OverlayHeight = SkyReflectionHeight / 2;
+    constexpr int32 OverlayStrips = 4;
+    constexpr float32 OverlayPeriodSeconds = 1.0f / 3.0f;
+    constexpr float32 OverlayFadeSeconds = 0.28f;
+    constexpr float32 ReflectionInterval = 1.0f / 15.0f;
+
+    //按局部向上方向构造天空和覆盖层共用的经纬坐标基
+    matrix4x4 ReflectionBasis(const vector3& up)
+    {
+        const vector3 axis = std::abs(up.z) < 0.99f ? vector3{ 0.0f, 0.0f, 1.0f } : vector3{ 1.0f, 0.0f, 0.0f };
+        const vector3 east = Orbeden::Math::Normalize(Orbeden::Math::Cross(up, axis));
+        const vector3 north = Orbeden::Math::Cross(east, up);
+        return { {
+            east.x, east.y, east.z, 0.0f,
+            up.x, up.y, up.z, 0.0f,
+            north.x, north.y, north.z, 0.0f,
+            0.0f, 0.0f, 0.0f, 1.0f,
+        } };
+    }
+
     //读取矩阵一列的前三个分量
     vector3 GetMatrixColumn(const matrix4x4& matrix, int32 column)
     {
@@ -133,6 +154,12 @@ void AtmosphereRenderer::ReleaseTargets()
         backend->DeleteRenderTarget(aerialOpticalDepthTarget);
         backend->DeleteRenderTarget(skyTarget);
         backend->DeleteRenderTarget(skyReflectionTarget);
+        for (int32 i = 0; i < 3; ++i)
+        {
+            backend->DeleteRenderTarget(overlayTargets[i]);
+            overlayTargets[i] = {};
+            overlayTextures[i] = {};
+        }
     }
 
     transmittanceTarget = GpuRenderTargetID();
@@ -141,6 +168,13 @@ void AtmosphereRenderer::ReleaseTargets()
     aerialOpticalDepthTarget = GpuRenderTargetID();
     skyTarget = GpuRenderTargetID();
     skyReflectionTarget = GpuRenderTargetID();
+    overlayFront = overlayPrevious = -1;
+    overlaySource = overlayProgram = overlayStrip = 0;
+    overlayFrameTime = overlayStart = overlayPublished = reflectionTime = -1.0f;
+    overlayBlend = 0.0f;
+    overlayActive = cachedOverlay = overlayDirty = false;
+    overlayFloats.clear();
+    overlayTexturesKey.clear();
     transmittanceTexture = GpuTextureID();
     multipleScatteringTexture = GpuTextureID();
     aerialRadianceTexture = GpuTextureID();
@@ -488,14 +522,205 @@ bool AtmosphereRenderer::UpdateSky(const AtmosphereQualityDesc& quality)
     return true;
 }
 
+//在独立目标上逐帧捕获天空覆盖层，完成整轮后轮换三张纹理
+void AtmosphereRenderer::UpdateSkyOverlay(const GpuMaterial& layer, const RenderCamera& camera, const RenderDirectionalLight* light)
+{
+    const GpuShaderProgramID program = layer.shader->passes.front().shaderProgram;
+    const auto found = layer.shader->programBindings.find(program.id);
+    if (found == layer.shader->programBindings.end() || found->second.textureCount > backend->GetFragmentTextureUnitCount())
+    {
+        return;
+    }
+
+    //世界、材质、着色器或光照突变时丢弃旧视图
+    float32 time = camera.elapsedTime;
+    int32 source = layer.source->GetObjectId();
+    if (overlayProgram != program.id || overlaySource != source || time < overlayFrameTime
+        || time - overlayFrameTime > 1.0f || std::abs(frame.cameraHeightKm - overlayHeight) > 2.0f
+        || Orbeden::Math::Dot(overlaySun, frame.sunDirection) < 0.985f)
+    {
+        overlayProgram = program.id;
+        overlaySource = source;
+        overlayStrip = 0;
+        overlayFront = overlayPrevious = -1;
+        overlayStart = overlayFrameTime = -1.0f;
+        overlayBlend = 0.0f;
+        overlayDirty = true;
+    }
+
+    //同一帧的多个视口共用已经完成的快照
+    overlayActive = overlayFront >= 0;
+    if (time == overlayFrameTime)
+    {
+        return;
+    }
+    overlayFrameTime = time;
+    if (overlayActive)
+    {
+        float32 blend = std::clamp((time - overlayPublished) / OverlayFadeSeconds, 0.0f, 1.0f);
+        overlayDirty |= blend != overlayBlend;
+        overlayBlend = blend;
+    }
+
+    //整点图集或纹理换代时从头开始一轮，上一幅完整结果仍可采样
+    const auto& textures = layer.textureBindings;
+    bool changed = overlayTexturesKey.size() != 2 * textures.size();
+    overlayTexturesKey.resize(2 * textures.size());
+    for (usize i = 0; i < textures.size(); ++i)
+    {
+        Texture2D* texture = textures[i].sourceTexture;
+        uint64 revision = texture ? texture->GetRevision() : 0;
+        changed |= overlayTexturesKey[2 * i] != textures[i].texture.id || overlayTexturesKey[2 * i + 1] != revision;
+        overlayTexturesKey[2 * i] = textures[i].texture.id;
+        overlayTexturesKey[2 * i + 1] = revision;
+    }
+    if (changed || overlayFloats.size() != layer.floatBindings.size())
+    {
+        overlayStrip = 0;
+        overlayStart = -1.0f;
+    }
+
+    //把四条带均匀安排在三分之一秒内，每帧只处理一条
+    if (overlayStrip > 0 && time - overlayStart < overlayStrip * (OverlayPeriodSeconds / OverlayStrips))
+    {
+        return;
+    }
+    const color sunlight = light ? light->color : color{};
+    const float32 intensity = light ? light->intensity : 0.0f;
+    //静止视图和暂停的天气复用完整结果
+    if (overlayStrip == 0)
+    {
+        if (time - overlayStart < OverlayPeriodSeconds)
+        {
+            return;
+        }
+        const vector3& eye = camera.position;
+        bool same = !changed && overlayActive && overlayHeight == frame.cameraHeightKm
+            && overlayIntensity == intensity && overlayLight.r == sunlight.r && overlayLight.g == sunlight.g
+            && overlayLight.b == sunlight.b && eye.x == overlayEye.x && eye.y == overlayEye.y && eye.z == overlayEye.z
+            && frame.sunDirection.x == overlaySun.x && frame.sunDirection.y == overlaySun.y && frame.sunDirection.z == overlaySun.z
+            && overlayFloats.size() == layer.floatBindings.size();
+        for (usize i = 0; same && i < overlayFloats.size(); ++i)
+        {
+            same = overlayFloats[i] == layer.floatBindings[i].value;
+        }
+        overlayStart = time;
+        if (same)
+        {
+            return;
+        }
+
+        //冻结各条带共用的位置、太阳和天气插值参数
+        overlayEye = eye;
+        overlayHeight = frame.cameraHeightKm;
+        overlayUp = frame.cameraUp;
+        overlaySun = frame.sunDirection;
+        overlayLight = sunlight;
+        overlayIntensity = intensity;
+        overlayFloats.resize(layer.floatBindings.size());
+        for (usize i = 0; i < overlayFloats.size(); ++i)
+        {
+            overlayFloats[i] = layer.floatBindings[i].value;
+        }
+    }
+
+    //只写后台纹理，纵向条带均摊地平线附近的积分负载
+    int32 target = (overlayFront + 1) % 3;
+    if (!overlayTargets[target].IsValid()
+        && !CreateLutTarget(OverlayWidth, OverlayHeight, overlayTargets[target], overlayTextures[target]))
+    {
+        ReportResourceError("Failed to allocate a sky overlay target.");
+        return;
+    }
+
+    PROFILE("Render/Atmosphere/SkyOverlayStrip");
+    backend->ProfileGpuStage("Render/GpuStage/AtmosphereLuts");
+    RenderPassDesc pass;
+    pass.width = OverlayWidth / OverlayStrips;
+    pass.height = OverlayHeight;
+    pass.x = overlayStrip * pass.width;
+    pass.renderTarget = overlayTargets[target];
+    pass.clearMode = ClearMode::ColorOnly;
+    pass.clearColor = { 0, 0, 0, 0 };
+    backend->BeginPass(pass);
+    auto& state = backend->GetPipelineState();
+    state.depthTest = state.depthWrite = state.blend = false;
+    state.cull = CullMode::None;
+    backend->BindShaderProgram(program);
+    const GpuShaderBindings& bindings = found->second;
+    layer.BindProperties(*backend, bindings);
+    BindMaterialUniforms();
+    BindMaterialTextures(bindings.atmosphereRadianceSlot, bindings.atmosphereOpticalDepthSlot,
+        bindings.atmosphereTransmittanceSlot, bindings.atmosphereMultipleScatteringSlot);
+
+    //覆盖层直接按经纬方向积分，不读取当前相机颜色或深度
+    auto& parameters = backend->GetParameters();
+    for (uint32 index : bindings.floatBindingIndices)
+    {
+        parameters.SetFloat(layer.floatBindings[index].uniformName.c_str(), overlayFloats[index]);
+    }
+    parameters.SetMatrix4("u_ViewProjection", camera.gpuViewProjectionMatrix);
+    parameters.SetVector3("u_CameraPosition", overlayEye);
+    parameters.SetVector3("u_AtmosphereCameraUp", overlayUp);
+    parameters.SetFloat("u_AtmosphereCameraHeightKm", overlayHeight);
+    parameters.SetVector3("u_AtmosphereSunDirection", overlaySun);
+    parameters.SetVector3("u_LightDirection", { -overlaySun.x, -overlaySun.y, -overlaySun.z });
+    parameters.SetColor("u_LightColor", overlayLight);
+    parameters.SetFloat("u_LightIntensity", overlayIntensity);
+    parameters.SetInt("u_UseCameraTextures", 0);
+    if (bindings.cameraDepthSlot >= 0)
+    {
+        parameters.SetInt("u_CameraDepthTexture", bindings.cameraDepthSlot);
+        backend->BindDepthTexture(bindings.cameraDepthSlot, {});
+    }
+    if (bindings.cameraColorSlot >= 0)
+    {
+        parameters.SetInt("u_CameraColorTexture", bindings.cameraColorSlot);
+        backend->BindTexture(bindings.cameraColorSlot, neutralTexture);
+    }
+    parameters.SetMatrix4("u_AtmosphereReflectionBasis", ReflectionBasis(overlayUp));
+    parameters.SetInt("u_AtmosphereOverlayCapture", 1);
+    parameters.SetColor("u_AtmosphereOverlayRegion", { float32(overlayStrip) / OverlayStrips,
+        1.0f / OverlayStrips, 1.0f / OverlayWidth, 1.0f / OverlayHeight });
+    backend->BindVertexInput(quad.GetVertexInput());
+    backend->DrawIndexed(0, 6);
+    parameters.SetInt("u_AtmosphereOverlayCapture", 0);
+    backend->EndPass();
+    backend->ProfileGpuStage("Render/GpuStage/SkyOverlay");
+    overlayDrawn = true;
+
+    //首轮从透明层淡入，后续在相邻两轮的预乘颜色与不透明度之间插值
+    if (++overlayStrip == OverlayStrips)
+    {
+        overlayPrevious = overlayFront;
+        overlayFront = target;
+        overlayStrip = 0;
+        overlayPublished = time;
+        overlayBlend = 0.0f;
+        overlayActive = true;
+        overlayDirty = true;
+    }
+}
+
+
 //按当前大气状态生成全方向 HDR 反射贴图
-bool AtmosphereRenderer::UpdateSkyReflection()
+bool AtmosphereRenderer::UpdateSkyReflection(float32 time)
 {
     PROFILE("Render/Atmosphere/UpdateSkyReflection");
     if (!backend->HasShaderParameter(skyPass, "u_AtmosphereReflectionCapture")) return false;
 
     const AtmosphereFrame& previous = skyReflectionKey;
-    if (cachedSkyReflectionProgram.id == skyPass.id && cachedSkyReflectionLutProgram.id == skyLutPass.id
+    bool sameProgram = cachedSkyReflectionProgram.id == skyPass.id && cachedSkyReflectionLutProgram.id == skyLutPass.id;
+    //限频刷新合成图与粗糙度层，转场或日照突变立即更新
+    if (sameProgram && overlayActive && cachedOverlay && time >= reflectionTime
+        && time - reflectionTime < (overlayDrawn ? 2.0f : 1.0f) * ReflectionInterval
+        && std::abs(previous.cameraHeightKm - frame.cameraHeightKm) < 0.25f
+        && Orbeden::Math::Dot(previous.cameraUp, frame.cameraUp) > 0.9999f
+        && Orbeden::Math::Dot(previous.sunDirection, frame.sunDirection) > 0.9999f)
+    {
+        return true;
+    }
+    if (sameProgram && cachedOverlay == overlayActive && !overlayDirty
         && MatchesSkyLighting(previous, frame)
         && std::abs(previous.cameraHeightKm - frame.cameraHeightKm) < SkyReflectionHeightStepKm
         && Orbeden::Math::Dot(previous.cameraUp, frame.cameraUp) > SkyReflectionUpCos
@@ -527,17 +752,7 @@ bool AtmosphereRenderer::UpdateSkyReflection()
         return false;
     }
 
-    //按大气局部向上方向排列反射贴图的纬线
-    const vector3& up = frame.cameraUp;
-    const vector3 axis = std::abs(up.z) < 0.99f ? vector3{ 0.0f, 0.0f, 1.0f } : vector3{ 1.0f, 0.0f, 0.0f };
-    const vector3 east = Orbeden::Math::Normalize(Orbeden::Math::Cross(up, axis));
-    const vector3 north = Orbeden::Math::Cross(east, up);
-    skyReflectionBasis = { {
-        east.x, east.y, east.z, 0.0f,
-        up.x, up.y, up.z, 0.0f,
-        north.x, north.y, north.z, 0.0f,
-        0.0f, 0.0f, 0.0f, 1.0f,
-    } };
+    skyReflectionBasis = ReflectionBasis(frame.cameraUp);
     const float64 height = std::max(frame.cameraHeightKm, 0.0f);
     const float64 radius = frame.settings.planetRadiusMeters * 0.001;
     const float64 horizon = -std::sqrt(height * (2.0 * radius + height)) / (radius + height);
@@ -546,6 +761,7 @@ bool AtmosphereRenderer::UpdateSkyReflection()
     cachedSkyReflectionProgram = {};
 
     //使用程序化天空着色器绘制完整视线范围
+    backend->ProfileGpuStage("Render/GpuStage/AtmosphereLuts");
     RenderPassDesc passDesc;
     passDesc.width = SkyReflectionWidth;
     passDesc.height = SkyReflectionHeight;
@@ -560,9 +776,13 @@ bool AtmosphereRenderer::UpdateSkyReflection()
     {
         backend->GenerateRenderTargetMipmaps(skyReflectionTarget);
         skyReflectionKey = frame;
+        reflectionTime = time;
+        cachedOverlay = overlayActive;
+        overlayDirty = false;
         cachedSkyReflectionProgram = skyPass;
         cachedSkyReflectionLutProgram = skyLutPass;
     }
+    backend->ProfileGpuStage("Render/GpuStage/SkyReflection");
     return rendered;
 }
 
@@ -741,9 +961,11 @@ bool AtmosphereRenderer::BuildFrame(const RenderScene& scene, const RenderCamera
 }
 
 bool AtmosphereRenderer::PrepareCamera(const RenderScene& scene, const RenderCamera& camera,
-    const RenderDirectionalLight* mainLight, GpuResourceManager& gpuResourceManager)
+    const RenderDirectionalLight* mainLight, GpuResourceManager& gpuResourceManager, const GpuMaterial* skyOverlay)
 {
     PROFILE("Render/Atmosphere/PrepareCamera");
+    overlayDrawn = false;
+    overlayActive = false;
     skyReflectionActive = false;
     frame = AtmosphereFrame();
     if (!backend) return false;
@@ -786,7 +1008,11 @@ bool AtmosphereRenderer::PrepareCamera(const RenderScene& scene, const RenderCam
         if (frame.skyActive && !settings.reflectionEnvironment.GetInstanceId().IsValid()
             && settings.reflectionIntensity > 0.0f)
         {
-            skyReflectionActive = UpdateSkyReflection();
+            if (skyOverlay && backend->HasShaderParameter(skyPass, "u_AtmosphereOverlayCurrent"))
+            {
+                UpdateSkyOverlay(*skyOverlay, camera, mainLight);
+            }
+            skyReflectionActive = UpdateSkyReflection(camera.elapsedTime);
         }
         return true;
     }
@@ -889,6 +1115,18 @@ bool AtmosphereRenderer::RenderSky(bool reflectionCapture)
     backend->GetPipelineState().blend = false;
     backend->BindShaderProgram(skyPass);
     backend->GetParameters().SetInt("u_AtmosphereReflectionCapture", reflectionCapture ? 1 : 0);
+
+    //只在反射捕获时合成覆盖层，屏幕天空沿用正常绘制顺序
+    if (backend->HasShaderParameter(skyPass, "u_AtmosphereOverlayCurrent"))
+    {
+        bool blend = reflectionCapture && overlayActive;
+        backend->GetParameters().SetColor("u_AtmosphereOverlayWeights",
+            { blend && overlayPrevious >= 0 ? 1.0f - overlayBlend : 0.0f, blend ? overlayBlend : 0.0f, 0.0f, 0.0f });
+        backend->GetParameters().SetInt("u_AtmosphereOverlayPrevious", 3);
+        backend->GetParameters().SetInt("u_AtmosphereOverlayCurrent", 4);
+        backend->BindTexture(3, blend && overlayPrevious >= 0 ? overlayTextures[overlayPrevious] : neutralTexture);
+        backend->BindTexture(4, blend ? overlayTextures[overlayFront] : neutralTexture);
+    }
     if (reflectionCapture)
     {
         BindSkyReflectionUniforms();

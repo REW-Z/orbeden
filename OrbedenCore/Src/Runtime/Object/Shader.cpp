@@ -96,6 +96,8 @@ namespace
             || uniformName == "u_SkyboxTexture"
             || uniformName == "u_EnvironmentTexture"
             || uniformName == "u_AtmosphereReflectionTexture"
+            || uniformName == "u_AtmosphereOverlayPrevious"
+            || uniformName == "u_AtmosphereOverlayCurrent"
             || uniformName == "u_OffscreenTexture"
             || uniformName == "u_CameraColorTexture"
             || uniformName == "u_CameraDepthTexture"

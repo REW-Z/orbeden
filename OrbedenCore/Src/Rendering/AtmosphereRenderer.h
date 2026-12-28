@@ -9,6 +9,7 @@
 
 class GpuResourceManager;
 struct RenderCamera;
+struct GpuMaterial;
 struct RenderDirectionalLight;
 class RenderScene;
 
@@ -126,6 +127,34 @@ private:
     bool skyReflectionActive = false;
     GpuShaderProgramID cachedSkyReflectionProgram;
     GpuShaderProgramID cachedSkyReflectionLutProgram;
+
+    //轮换上次、本次与正在分批写入的预乘天空覆盖层
+    GpuRenderTargetID overlayTargets[3]{};
+    GpuTextureID overlayTextures[3]{};
+    int32 overlayFront = -1;
+    int32 overlayPrevious = -1;
+    int32 overlayStrip = 0;
+    int32 overlaySource = 0;
+    uint32 overlayProgram = 0;
+    float32 overlayStart = -1.0f;
+    float32 overlayPublished = -1.0f;
+    float32 overlayFrameTime = -1.0f;
+    float32 reflectionTime = -1.0f;
+    float32 overlayBlend = 0.0f;
+    bool overlayActive = false;
+    bool cachedOverlay = false;
+    bool overlayDirty = false;
+    bool overlayDrawn = false;
+
+    //同一轮所有条带使用相同的位置、光照与材质参数
+    vector3 overlayEye{};
+    vector3 overlayUp{};
+    vector3 overlaySun{};
+    color overlayLight{};
+    float32 overlayIntensity = 0.0f;
+    float32 overlayHeight = 0.0f;
+    List<float32> overlayFloats;
+    List<uint64> overlayTexturesKey;
     uint32 cachedAerialProgram = 0;
     uint32 cachedSkyProgram = 0;
 
@@ -162,7 +191,10 @@ private:
     bool UpdateSky(const AtmosphereQualityDesc& quality);
 
     //按天空状态更新反射方向贴图
-    bool UpdateSkyReflection();
+    bool UpdateSkyReflection(float32 time);
+
+    //每帧最多绘制一个天空覆盖层条带
+    void UpdateSkyOverlay(const GpuMaterial& layer, const RenderCamera& camera, const RenderDirectionalLight* light);
 
     //比较天空散射参数
     static bool MatchesSkyLighting(const AtmosphereFrame& current, const AtmosphereFrame& other);
@@ -201,7 +233,8 @@ public:
 
     //在主 Pass 之前准备本相机需要的查找表
     bool PrepareCamera(const RenderScene& scene, const RenderCamera& camera,
-        const RenderDirectionalLight* mainLight, GpuResourceManager& gpuResourceManager);
+        const RenderDirectionalLight* mainLight, GpuResourceManager& gpuResourceManager,
+        const GpuMaterial* skyOverlay = nullptr);
 
     //在当前 Pass 中绘制程序化天空，返回是否成功替代原天空盒
     bool RenderSky(bool reflectionCapture = false);

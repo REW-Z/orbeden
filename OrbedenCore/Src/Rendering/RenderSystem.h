@@ -207,6 +207,9 @@ public:
 
     //获取活动渲染后端
     RenderBackend& GetBackend() { return *backend; }
+
+    //在渲染线程准备同一后端后续绘制所用的着色器
+    bool PrecompileShader(Shader* shader) { return gpuResourceManager.GetShader(shader) != nullptr; }
     //提交主窗口显示
     void Present();
 

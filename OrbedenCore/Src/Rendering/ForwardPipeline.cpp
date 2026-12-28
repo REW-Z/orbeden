@@ -289,7 +289,26 @@ void ForwardPipeline::Render(const RenderScene& scene, const VisibleSet& visible
 
     //准备本相机的大气查找表，必须在主 Pass 之前完成
     backend->ProfileGpuStage("Render/GpuStage/Shadows");
-    atmosphere.PrepareCamera(scene, camera, mainLight, gpuResourceManager);
+    //从可见的全屏折射材质中选取声明反射捕获入口的天空覆盖层
+    const GpuMaterial* skyOverlay = nullptr;
+    if (scene.renderSettings.reflectionIntensity > 0.0f && !scene.renderSettings.reflectionEnvironment.GetInstanceId().IsValid())
+    {
+        for (const RenderItem& item : visibleSet.renderItems)
+        {
+            if (item.drawQueue != DrawQueue::Refraction || !item.material || !(item.drawLayer & camera.drawLayerMask))
+            {
+                continue;
+            }
+            const GpuMaterial* material = gpuResourceManager.GetMaterial(item.material);
+            if (material && material->shader && material->shader->offscreenHalf && !material->shader->passes.empty()
+                && backend->HasShaderParameter(material->shader->passes.front().shaderProgram, "u_AtmosphereOverlayCapture"))
+            {
+                skyOverlay = material;
+                break;
+            }
+        }
+    }
+    atmosphere.PrepareCamera(scene, camera, mainLight, gpuResourceManager, skyOverlay);
     backend->ProfileGpuStage("Render/GpuStage/AtmosphereLuts");
 
     //开始相机主 Pass。

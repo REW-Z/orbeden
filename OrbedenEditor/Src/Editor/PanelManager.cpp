@@ -1272,8 +1272,11 @@ void PanelManager::DrawFloatingPanel(PanelEntry& entry)
 {
     if (entry.info.fixedWorkspace) return;
 
+    //主窗口最小化或工作区为空时，保留浮窗的位置和尺寸，避免将临时布局写回。
     ImGuiViewport* viewport = ImGui::GetMainViewport();
-    if (!viewport) return;
+    if (!viewport || viewport->WorkSize.x <= 0.0f || viewport->WorkSize.y <= 0.0f) return;
+    GLFWwindow* mainWindow = EditorGUI::GetMainGlfwWindow();
+    if (mainWindow && glfwGetWindowAttrib(mainWindow, GLFW_ICONIFIED) != 0) return;
 
     ImGuiIO& io = ImGui::GetIO();
     if (entry.moving)

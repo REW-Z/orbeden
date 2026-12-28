@@ -90,6 +90,7 @@ private:
     };
     bool scriptBuildRunning = false;
     bool refreshBuiltNative = false;
+    List<std::string> refreshShaderKeys;
     //托管侧改完编辑器外观配置后的重建请求；帧边界处理
     bool editorGuiConfigPending = false;
     WindowGraphicsApi pendingGraphicsApi = WindowGraphicsApi::None;
@@ -301,6 +302,12 @@ private:
 
     //应用后台脚本构建的结算结果：重载程序集、写状态、必要时进 Play
     void ApplyCompletedScriptBuild();
+
+    //收集资源刷新涉及的图形着色器
+    void CollectRefreshShaders();
+
+    //推进 Ctrl+R 的图形着色器预编译
+    bool AdvanceShaderRefresh();
 
     //进入 Play-In-Editor；产物检查由调用方完成
     void StartPlayMode();

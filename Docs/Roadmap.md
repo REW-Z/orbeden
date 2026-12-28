@@ -17,10 +17,6 @@
 （DONE）雾效。  
 （DONE）RetainedGUI。  
 
-# 未排期  
-
-着色器生成器。  
-物理引擎等待fetchResults。  
 
 # Todo
 
