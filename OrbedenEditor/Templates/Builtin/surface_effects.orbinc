@@ -9,8 +9,38 @@ uniform vec3 u_LightDirection;
 #include "Builtin/atmosphere_sampling.orbinc"
 #include "Builtin/atmosphere_light.orbinc"
 
+//接收球形大气照明状态
+uniform int u_AtmosphereLightingEnabled;
+
+//计算球体遮挡和大气介质共同作用后的直射光比例
+float AtmosphereSunVisibility(vec3 worldPosition)
+{
+    if (u_AtmosphereLightingEnabled == 0)
+    {
+        return AtmosphereLightTransmission(worldPosition);
+    }
+
+    //以相机为原点，沿局部天顶方向重建受光点的径向位置，距离单位为千米
+    vec3 delta = (worldPosition - u_CameraPosition) * (u_AtmosphereMetersPerWorldUnit * 0.001);
+    float h = u_AtmosphereCameraHeightKm;
+    float radius = AtmosphereGroundRadius + h;
+    vec3 sun = normalize(-u_LightDirection);
+
+    //展开地心距离平方差，保留近地高度
+    float difference = h * (2.0 * AtmosphereGroundRadius + h)
+        + 2.0 * radius * dot(delta, u_AtmosphereCameraUp) + dot(delta, delta);
+    float offset = dot(delta, sun) + radius * dot(u_AtmosphereCameraUp, sun)
+        + sqrt(max(difference, 0.0));
+    float visibility = AtmosphereSunDiskVisibility(offset, AtmosphereGroundRadius * AtmosphereSunAngularRadius);
+    if (visibility <= 0.0)
+    {
+        return 0.0;
+    }
+    return visibility * AtmosphereLightTransmission(worldPosition);
+}
+
 //衰减主方向光的直接光照
-#define ORBEDEN_APPLY_SHADOW(directLighting, worldPosition, worldNormal) ((directLighting) *= AtmosphereLightTransmission((worldPosition)) * (1.0 - SampleShadow((worldPosition), (worldNormal))))
+#define ORBEDEN_APPLY_SHADOW(directLighting, worldPosition, worldNormal) ((directLighting) *= AtmosphereSunVisibility((worldPosition)) * (1.0 - SampleShadow((worldPosition), (worldNormal))))
 
 //叠加空气透视与浓雾
 #define ORBEDEN_APPLY_FOG(rgb, worldPosition) ((rgb) = ApplySurfaceFog((rgb), (worldPosition), GetAtmosphereScreenUv()))

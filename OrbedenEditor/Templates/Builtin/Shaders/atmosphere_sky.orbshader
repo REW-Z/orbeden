@@ -198,8 +198,10 @@ void main()
                 : groundMu * u_AtmosphereCameraUp + sqrt(max(1.0 - groundMu * groundMu, 0.0)) * tangent;
             vec3 radiance;
             vec3 tau;
+            int steps = GetAtmosphereViewSteps(height, u_AtmosphereCameraUp, groundRay, u_AtmosphereSunDirection,
+                traceWeight, u_AtmosphereStepCount);
             IntegrateAtmosphere(u_AtmosphereCameraHeightKm, u_AtmosphereCameraUp, groundRay, 1000000.0,
-                u_AtmosphereStepCount, 0, u_AtmosphereAerosolDensity,
+                steps, 0, u_AtmosphereAerosolDensity,
                 u_AtmosphereSunRadiance.rgb, u_AtmosphereSunDirection, radiance, tau);
             tracedColor += groundBlend * (radiance + exp(-tau) * u_AtmosphereGroundBackground.rgb);
         }

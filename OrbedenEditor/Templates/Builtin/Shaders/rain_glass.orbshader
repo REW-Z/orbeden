@@ -35,8 +35,7 @@ in vec3 v_WorldPosition;
 in vec3 v_Normal;
 in vec4 v_ClipPosition;
 uniform float u_Time;
-uniform vec3 u_CameraPosition;
-uniform vec3 u_LightDirection;
+#include "Builtin/surface_effects.orbinc"
 uniform vec4 u_LightColor;
 uniform float u_LightIntensity;
 uniform float u_DropletScale;
@@ -48,7 +47,7 @@ uniform float u_Opacity;
 uniform float u_TintStrength;
 uniform vec4 u_TintColor;
 out vec4 FragColor;
-#include "Builtin/atmosphere_sampling.orbinc"
+
 
 //沿负 V 方向平移水滴并累积上方水痕
 float SampleRainLayer(vec2 uv, float time, float seed)
@@ -124,6 +123,7 @@ void main()
     //掠射反光代表环境反射，不随主光方向变化；水滴高光来自主光，因此带上 nDotL。
     float nDotL = max(dot(wetNormal, lightDir), 0.0);
     float highlight = pow(max(dot(wetNormal, halfDir), 0.0), 160.0) * clamp(height, 0.0, 1.0) * nDotL;
+    ORBEDEN_APPLY_SHADOW(highlight, v_WorldPosition, normal);
     vec3 reflection = u_LightColor.rgb * max(u_LightIntensity, 0.0) * (0.025 * fresnel + 0.18 * highlight);
     //透射光取自已加雾的背景，本地反光只乘该表面的透光率，不重复叠加散射
     AtmosphereSample aerial = SampleSurfaceAerial(v_WorldPosition, GetAtmosphereScreenUv());

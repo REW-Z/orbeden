@@ -86,6 +86,23 @@ vec3 SampleSunDiskTransmittance(float h, float mu)
     return exp(-SampleSunOpticalDepth(h, max(mu, horizon)));
 }
 
+//按太阳中心距地平线的有符号距离和同单位的盘半径计算可见面积占比
+float AtmosphereSunDiskVisibility(float offset, float width)
+{
+    if (offset >= width)
+    {
+        return 1.0;
+    }
+    if (offset <= -width)
+    {
+        return 0.0;
+    }
+
+    //只在晨昏交界计算圆弓形面积
+    float x = clamp(offset / width, -1.0, 1.0);
+    return (acos(-x) + x * sqrt(max(1.0 - x * x, 0.0))) / AtmospherePi;
+}
+
 //按太阳圆盘可见面积采样直接透光率
 vec3 SampleSunTransmittance(float h, float mu)
 {
@@ -93,21 +110,12 @@ vec3 SampleSunTransmittance(float h, float mu)
     float radius = AtmosphereGroundRadius + altitude;
     float horizon = -sqrt(altitude * (2.0 * AtmosphereGroundRadius + altitude)) / radius;
     float width = AtmosphereSunAngularRadius * AtmosphereGroundRadius / radius;
-    if (mu >= horizon + width)
-    {
-        return exp(-SampleSunOpticalDepth(h, mu));
-    }
-    if (mu <= horizon - width)
-    {
-        return vec3(0.0);
-    }
-    float distance = clamp((mu - horizon) / width, -1.0, 1.0);
-    float visibility = (acos(-distance) + distance * sqrt(max(1.0 - distance * distance, 0.0))) / AtmospherePi;
+    float visibility = AtmosphereSunDiskVisibility(mu - horizon, width);
     if (visibility <= 0.0)
     {
         return vec3(0.0);
     }
-    return SampleSunDiskTransmittance(h, mu) * visibility;
+    return exp(-SampleSunOpticalDepth(h, max(mu, horizon))) * visibility;
 }
 
 //按地平线两侧的平方仰角分布重建天空方向
@@ -199,6 +207,34 @@ void AccumulateSegment(float h, vec3 up, vec3 ray, float start, float end, int s
         transmittance *= attenuation;
         tau += extinction * ds;
     }
+}
+
+//按入射角、日照和查找表混合权重分配逐像素积分步数
+int GetAtmosphereViewSteps(float height, vec3 up, vec3 ray, vec3 sunDirection, float traceWeight, int maxSteps)
+{
+    //求视线与参考球面交点处的入射角余弦
+    float mu = dot(up, ray);
+    float radius = AtmosphereGroundRadius + height;
+    float discriminant = radius * radius * mu * mu - height * (2.0 * AtmosphereGroundRadius + height);
+    if (mu >= 0.0 || discriminant <= 0.0)
+    {
+        return maxSteps;
+    }
+
+    //地平线附近保留原步数，离开掠射区后按太阳高度保护晨昏带
+    float projection = sqrt(discriminant);
+    float steep = smoothstep(0.15, 0.50, projection / AtmosphereGroundRadius);
+    vec3 groundUp = (radius * up - (radius * mu + projection) * ray) / AtmosphereGroundRadius;
+    float sunCosine = dot(groundUp, sunDirection);
+    float stableLight = smoothstep(0.12, 0.26, abs(sunCosine + 0.10));
+
+    //按穿越大气的高度估算陡视线步数，过渡区随实时积分权重增加采样
+    float depth = sqrt(clamp(height / AtmosphereTopHeight, 0.0, 1.0));
+    float verticalSteps = mix(4.0, 8.0 + float(maxSteps) * 0.20, depth);
+    float litSteps = mix(0.75 * float(maxSteps), verticalSteps, stableLight);
+    float steps = mix(float(maxSteps), litSteps, steep);
+    float weight = mix(1.0, sqrt(traceWeight), steep);
+    return clamp(int(ceil(steps * weight)), 1, maxSteps);
 }
 
 //沿视线积分散射亮度与光学厚度，outputKind 为 1 时只积分光学厚度

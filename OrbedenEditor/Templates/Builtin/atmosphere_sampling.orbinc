@@ -122,8 +122,10 @@ AtmosphereSample SampleAerialPerspective(vec2 uv, float distanceKm, vec3 ray)
     {
         vec3 radiance;
         vec3 tau;
+        int steps = GetAtmosphereViewSteps(height, u_AtmosphereCameraUp, ray, u_AtmosphereSunDirection,
+            traceWeight, u_AtmosphereTraceStepCount);
         IntegrateAtmosphere(u_AtmosphereCameraHeightKm, u_AtmosphereCameraUp, ray, distanceKm,
-            u_AtmosphereTraceStepCount, 0, u_AtmosphereAerosolDensity,
+            steps, 0, u_AtmosphereAerosolDensity,
             u_AtmosphereSunRadiance.rgb, u_AtmosphereSunDirection, radiance, tau);
         result.radiance = mix(result.radiance, radiance, traceWeight);
         opticalDepth = mix(opticalDepth, tau, traceWeight);
