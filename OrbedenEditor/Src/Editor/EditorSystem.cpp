@@ -20,6 +20,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -642,9 +643,16 @@ void EditorSystem::Update(World& world, float deltaTime)
 
     //后台脚本构建的结算延迟到这里：完成回调发生在托管面板绘制中途，
     //切换程序集与进入 Play 都不能在那时做
-    if (scriptBuildCompleted && AdvanceShaderRefresh())
+    //本帧已采集的快捷键属于构建期间，不能因 Update 恰好完成构建而重新触发刷新。
+    blockRefreshShortcut = IsScriptBuildRunning();
+    if (IsScriptBuildRunning())
     {
-        ApplyCompletedScriptBuild();
+        try { AdvanceScriptBuild(); }
+        catch (const std::exception& error)
+        {
+            projectStatus = std::string("Project refresh failed: ") + error.what();
+            AbortRefresh();
+        }
     }
 
     //Play 期间的改动不落盘，脏标记跟随 Play 状态；每帧赋值，异常路径也能自愈
@@ -770,7 +778,7 @@ void EditorSystem::RequestOpenProjectFile(const std::string& path)
 {
     if (path.empty()) return;
     //构建完成时会按启动时的项目重载程序集，中途换项目会加载到不存在的那一份
-    if (scriptBuildRunning)
+    if (IsScriptBuildRunning())
     {
         projectStatus = "A script build is running. Wait for it or cancel it before switching projects.";
         Log::Warning(projectStatus.c_str());
@@ -960,7 +968,7 @@ void EditorSystem::LoadProjectFromFolder(const std::string& folder)
 {
     if (project.IsTemporaryWorld() && !SaveCurrentWorld()) return;
     //构建完成时会按启动时的项目重载程序集，中途换项目会加载到不存在的那一份
-    if (scriptBuildRunning)
+    if (IsScriptBuildRunning())
     {
         dialogError = "A script build is running. Wait for it or cancel it before switching projects.";
         projectStatus = dialogError;
@@ -1076,8 +1084,10 @@ bool EditorSystem::PrepareScriptBuild(std::string& outScriptProject, std::string
         return false;
     }
 
-    if (!NewProjectGenerator::RepairScriptProjectBuildProps(outScriptProject, outError)) return false;
-    return RefreshLocalRuntimeDllReference(outScriptProject, FindRuntimeCSharpDll(), outError);
+    //同步本地运行库时 SyncGameBuildFiles 已经修复工程属性。
+    if (ScriptProjectUsesLocalRuntimeDll(outScriptProject))
+        return NewProjectGenerator::SyncRuntimeCSharpDll(outScriptProject, FindRuntimeCSharpDll(), outError);
+    return NewProjectGenerator::RepairScriptProjectBuildProps(outScriptProject, outError);
 }
 
 //同步当前项目的 SDK 运行库与构建引用
@@ -1086,7 +1096,7 @@ void EditorSystem::UpdateProjectSdk()
     bool succeeded = false;
     if (!project.HasProject()) projectStatus = "No project is open.";
     else if (playMode.IsPlaying()) projectStatus = "Stop Play-In-Editor before updating the SDK.";
-    else if (scriptBuildRunning) projectStatus = "Wait for the script build to finish before updating the SDK.";
+    else if (IsScriptBuildRunning()) projectStatus = "Wait for the script build to finish before updating the SDK.";
     else
     {
         std::string error;
@@ -1102,6 +1112,7 @@ void EditorSystem::UpdateProjectSdk()
 
 void EditorSystem::RequestBuildScripts()
 {
+    if (!managedBridge.IsInitialized()) return;
     if (playMode.IsPlaying())
     {
         RequestStop();
@@ -1113,7 +1124,7 @@ void EditorSystem::RequestBuildScripts()
         return;
     }
 
-    if (scriptBuildRunning)
+    if (IsScriptBuildRunning())
     {
         projectStatus = "A script build is already running.";
         Log::Warning(projectStatus.c_str());
@@ -1129,12 +1140,27 @@ void EditorSystem::RequestBuildScripts()
         return;
     }
 
-    scriptBuildRunning = true;
+    buildStage = BuildStage::Managed;
     refreshBuiltNative = false;
     projectStatus = "Building Game C#...";
     //手动构建无条件编译并更新成功快照
     managedBridge.RequestScriptBuild(csproj, false, true);
     RequestRepaint();
+}
+
+//工作线程只运行外部命令，World、模块和构建状态始终由主线程处理。
+static int32 ExecuteBuildCommand(const std::string& command)
+{
+#if defined(_WIN32)
+    std::wstring nativeCommand = InteropText::Utf8ToWide(command);
+    //必须保留这层外引号：_wsystem 走 cmd /C，当命令以引号开头且以引号结尾时，
+    //cmd 会剥掉首尾两个引号再解析；命令内的带空格路径（如 "C:\Program Files\...\MSBuild.exe"）
+    //因此失去引号保护而被按空格截断。外层再包一对引号，让 cmd 剥掉外层、保留内层。
+    //切勿删除：删除后 Build Game C++ / Build Player 会报 'C:\Program' 不是内部或外部命令。
+    return _wsystem((L"\"" + nativeCommand + L"\"").c_str());
+#else
+    return std::system(command.c_str());
+#endif
 }
 
 void EditorSystem::RequestRefresh()
@@ -1153,49 +1179,184 @@ void EditorSystem::RequestRefresh()
         return;
     }
 
-    if (scriptBuildRunning)
-    {
-        projectStatus = "A script build is already running.";
-        Log::Warning(projectStatus.c_str());
-        return;
-    }
+    //快捷键和 Project 菜单共用入口，刷新期间不重复排队，也不覆盖当前状态。
+    if (IsScriptBuildRunning() || !managedBridge.IsInitialized() || !pendingProjectFile.empty()) return;
+    refreshBuiltNative = false;
+    SetBuildStage(BuildStage::Opening, "Preparing project");
+}
 
-    std::string csproj;
-    std::string error;
-    if (!PrepareScriptBuild(csproj, error))
-    {
-        projectStatus = error;
-        Log::Error(projectStatus.c_str());
-        return;
-    }
-
-    //先重建并重载有改动的原生模块
-    refreshBuiltNative = managedBridge.UpdateScriptBuild(ScriptBuildOperation::Check, true);
-    if (refreshBuiltNative && !BuildNativeGameModule(true))
-    {
-        return;
-    }
-
-    CollectRefreshShaders();
-    scriptBuildRunning = true;
-    projectStatus = "Refreshing project...";
-    managedBridge.RequestScriptBuild(csproj, true,
-        managedBridge.UpdateScriptBuild(ScriptBuildOperation::Check, false));
+void EditorSystem::SetBuildStage(BuildStage stage, const std::string& label)
+{
+    buildStage = stage;
+    projectStatus = label;
+    managedBridge.ReportRefreshProgress(label);
     RequestRepaint();
 }
 
-//接收托管侧后台脚本构建的结算；只记结果，帧边界才应用
+void EditorSystem::EndScriptBuild()
+{
+    pendingScriptBuildResult = {};
+    refreshBuiltNative = false;
+    refreshShaderKeys.clear();
+    refreshScriptProject.clear();
+    buildStage = BuildStage::Idle;
+    managedBridge.ReportRefreshProgress({});
+    RequestRepaint();
+}
+
+void EditorSystem::AbortRefresh()
+{
+    Log::Error(projectStatus.c_str());
+    pendingPlayAfterScriptBuild = false;
+    EndScriptBuild();
+}
+
+//每帧只推进一个阶段，耗时操作开始前，上一帧已把阶段名提交到屏幕。
+void EditorSystem::AdvanceScriptBuild()
+{
+    switch (buildStage)
+    {
+    case BuildStage::Opening:
+        //模态窗首次布局需要一帧，Project 右键菜单的请求也可能发生在浮层绘制之后。
+        buildStage = BuildStage::Prepare;
+        RequestRepaint();
+        break;
+    case BuildStage::Prepare:
+    {
+        PROFILE("Editor/Refresh/Prepare");
+        if (!PrepareScriptBuild(refreshScriptProject, projectStatus)) return AbortRefresh();
+        SetBuildStage(BuildStage::CheckNative, "Checking C++ files");
+        break;
+    }
+    case BuildStage::CheckNative:
+    {
+        PROFILE("Editor/Refresh/CheckNative");
+        if (!managedBridge.UpdateScriptBuild(ScriptBuildOperation::Check, true))
+            SetBuildStage(BuildStage::CollectShaders, "Scanning for shaders");
+        else if (project.IsWorldLoaded()) SetBuildStage(BuildStage::SaveWorld, "Saving scene");
+        else SetBuildStage(BuildStage::BuildNative, "Building Game C++");
+        break;
+    }
+    case BuildStage::SaveWorld:
+    {
+        PROFILE("Editor/Refresh/SaveWorld");
+        if (!SaveCurrentWorld()) return AbortRefresh();
+        SetBuildStage(BuildStage::BuildNative, "Building Game C++");
+        break;
+    }
+    case BuildStage::BuildNative:
+    {
+        PROFILE("Editor/Refresh/StartNativeBuild");
+        std::string command;
+        if (!PrepareNativeBuild(command)) return AbortRefresh();
+        Log::Info(("RunCommand: " + command).c_str());
+        nativeBuild = std::async(std::launch::async, ExecuteBuildCommand, std::move(command));
+        buildStage = BuildStage::WaitNative;
+        RequestRepaint();
+        break;
+    }
+    case BuildStage::WaitNative:
+        if (nativeBuild.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+        {
+            RequestRepaint();
+            break;
+        }
+        if (nativeBuild.get() != 0)
+        {
+            projectStatus = "Build Game C++ failed.";
+            return AbortRefresh();
+        }
+        SetBuildStage(BuildStage::ReloadNative, "Reloading C++ module and scene");
+        break;
+    case BuildStage::ReloadNative:
+    {
+        PROFILE("Editor/Refresh/ReloadNative");
+        //后台构建时用户仍可编辑场景，卸载前保存期间产生的改动。
+        if (project.IsWorldLoaded() && app.GetWorld().IsDirty() && !SaveCurrentWorld()) return AbortRefresh();
+        if (!ReloadNativeGameModule(project.IsWorldLoaded())) return AbortRefresh();
+        refreshBuiltNative = true;
+        SetBuildStage(BuildStage::CollectShaders, "Scanning for shaders");
+        break;
+    }
+    case BuildStage::CollectShaders:
+        CollectRefreshShaders();
+        refreshShaderIndex = 0;
+        SetBuildStage(BuildStage::LoadShaders, "Loading shaders");
+        break;
+    case BuildStage::LoadShaders:
+    {
+        PROFILE("Editor/Refresh/LoadShaders");
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(5);
+        while (refreshShaderIndex < refreshShaderKeys.size())
+        {
+            auto& key = refreshShaderKeys[refreshShaderIndex++];
+            if (!ResourceManager::Load<Shader>(key)) key.clear();
+            if (std::chrono::steady_clock::now() >= deadline && refreshShaderIndex < refreshShaderKeys.size())
+            {
+                managedBridge.ReportRefreshProgress("Loading shaders  " + std::to_string(refreshShaderIndex)
+                    + " / " + std::to_string(refreshShaderKeys.size()),
+                    static_cast<float32>(refreshShaderIndex) / refreshShaderKeys.size());
+                RequestRepaint();
+                return;
+            }
+        }
+        std::erase(refreshShaderKeys, std::string());
+        refreshShaderIndex = refreshShaderKeys.size();
+        SetBuildStage(BuildStage::CheckManaged, "Checking C# files");
+        break;
+    }
+    case BuildStage::CheckManaged:
+    {
+        PROFILE("Editor/Refresh/CheckManaged");
+        bool outdated = managedBridge.UpdateScriptBuild(ScriptBuildOperation::Check, false);
+        buildStage = BuildStage::Managed;
+        managedBridge.RequestScriptBuild(refreshScriptProject, true, outdated);
+        break;
+    }
+    case BuildStage::PrecompileShaders:
+        if (!AdvanceShaderRefresh()) break;
+        if (pendingScriptBuildResult.compiled)
+            SetBuildStage(BuildStage::ReloadManaged, "Reloading C# assemblies");
+        else buildStage = BuildStage::Finish;
+        RequestRepaint();
+        break;
+    case BuildStage::ReloadManaged:
+    {
+        PROFILE("Editor/Refresh/ReloadManaged");
+        if (!RefreshInspectorGameAssembly())
+        {
+            //预编译期间脚本又有改动时，沿用原先的自动补编，不提前关闭浮窗。
+            if (buildStage == BuildStage::Managed) break;
+            projectStatus = "Game C# assembly reload failed.";
+            return AbortRefresh();
+        }
+        buildStage = BuildStage::Finish;
+        RequestRepaint();
+        break;
+    }
+    case BuildStage::Finish:
+        ApplyCompletedScriptBuild();
+        break;
+    case BuildStage::Managed: //托管侧在绘制状态栏时推进，完成后调用 CompleteScriptBuild
+    case BuildStage::Idle:
+        break;
+    }
+}
+
+//托管回调发生在绘制中途，只切换下一帧的阶段。
 void EditorSystem::CompleteScriptBuild(bool succeeded, bool cancelled, bool compiled, int32 reimportedCount)
 {
-    //构建没在跑就丢弃：迟到或重复的结算不该改动状态
-    if (!scriptBuildRunning || scriptBuildCompleted) return;
-
-    pendingScriptBuildResult.succeeded = succeeded;
-    pendingScriptBuildResult.cancelled = cancelled;
-    pendingScriptBuildResult.compiled = compiled;
-    pendingScriptBuildResult.reimportedCount = reimportedCount;
-    scriptBuildCompleted = true;
-    RequestRepaint();
+    if (buildStage != BuildStage::Managed) return;
+    pendingScriptBuildResult = { succeeded, cancelled, compiled, reimportedCount };
+    if (succeeded && !cancelled && !refreshShaderKeys.empty())
+        SetBuildStage(BuildStage::PrecompileShaders, "Precompiling shaders");
+    else if (succeeded && !cancelled && compiled)
+        SetBuildStage(BuildStage::ReloadManaged, "Reloading C# assemblies");
+    else
+    {
+        buildStage = BuildStage::Finish;
+        RequestRepaint();
+    }
 }
 
 //登记项目图形着色器，让条件重导记录首次加载和包含文件的快照
@@ -1219,11 +1380,7 @@ void EditorSystem::CollectRefreshShaders()
         }
 
         //提前载入仅在 Play 中按路径引用的 Shader，刷新后再取当前对象
-        std::string key = ToCleanPath(path.lexically_relative(root));
-        if (ResourceManager::Load<Shader>(key))
-        {
-            refreshShaderKeys.push_back(std::move(key));
-        }
+        refreshShaderKeys.push_back(ToCleanPath(path.lexically_relative(root)));
     }
     if (error)
     {
@@ -1259,7 +1416,9 @@ bool EditorSystem::AdvanceShaderRefresh()
         }
         if (dirty && !refreshShaderKeys.empty())
         {
-            projectStatus = "Precompiling shaders: " + key + " (" + std::to_string(refreshShaderKeys.size()) + " remaining)";
+            usize completed = refreshShaderIndex - refreshShaderKeys.size();
+            projectStatus = "Precompiling shaders  " + std::to_string(completed) + " / " + std::to_string(refreshShaderIndex);
+            managedBridge.ReportRefreshProgress(projectStatus, static_cast<float32>(completed) / refreshShaderIndex);
             RequestRepaint();
             return false;
         }
@@ -1267,15 +1426,12 @@ bool EditorSystem::AdvanceShaderRefresh()
     return true;
 }
 
-//应用后台脚本构建的结算结果：重载程序集、写状态、必要时进 Play
+//应用构建结果，必要时进入 Play
 void EditorSystem::ApplyCompletedScriptBuild()
 {
-    scriptBuildCompleted = false;
-    scriptBuildRunning = false;
     ScriptBuildResult result = pendingScriptBuildResult;
-    pendingScriptBuildResult = {};
     bool builtNative = refreshBuiltNative;
-    refreshBuiltNative = false;
+    EndScriptBuild();
 
     if (result.cancelled)
     {
@@ -1284,8 +1440,6 @@ void EditorSystem::ApplyCompletedScriptBuild()
     }
     else if (result.succeeded)
     {
-        //只有真的产出新程序集才重载：纯重导那条路径不该清掉用户的撤销栈
-        if (result.compiled) RefreshInspectorGameAssembly();
         //条件重导下"什么都没改"是常态，单独给一条文案，与 Unity 的 "Nothing changed" 对应
         projectStatus = result.compiled
             ? (builtNative ? "Built Game C++ and Game C#: " : "Built Game C#: ") + GetProjectGameAssemblyPath()
@@ -1330,7 +1484,7 @@ bool EditorSystem::ReloadProjectContent()
 {
     if (!project.HasProject() || playMode.IsPlaying()) return false;
     //这条路径自己会跑一次同步 dotnet build，和后台构建撞上会同时写 Build/Managed
-    if (scriptBuildRunning)
+    if (IsScriptBuildRunning())
     {
         projectStatus = "A script build is running. Wait for it or cancel it before reloading content.";
         Log::Warning(projectStatus.c_str());
@@ -1379,7 +1533,7 @@ bool EditorSystem::BuildNativeGameModule(bool saveWorldBeforeReload)
         return false;
     }
 
-    if (scriptBuildRunning)
+    if (IsScriptBuildRunning())
     {
         projectStatus = "Wait for the script build to finish before building Game C++.";
         Log::Warning(projectStatus.c_str());
@@ -1415,26 +1569,21 @@ bool EditorSystem::BuildNativeGameModule(bool saveWorldBeforeReload)
         }
     }
 
-    //手动热重载时记录当前 World 实际依赖的游戏模块组件类型。
     bool preserveLoadedWorld = saveWorldBeforeReload && project.IsWorldLoaded();
-    List<std::string> requiredTypes;
-    std::unordered_set<std::string> requiredTypeSet;
-    if (preserveLoadedWorld) app.GetWorld().ForEachEns([&](Ens& ens)
-        {
-            for (Component* component : ens.GetComponents())
-            {
-                Type* type = component ? component->GetType() : nullptr;
-                if (!type || type->GetModuleOwner() != &nativeGameModule) continue;
-                if (requiredTypeSet.insert(type->GetName()).second) requiredTypes.push_back(type->GetName());
-            }
-        });
-
     if (preserveLoadedWorld && !SaveCurrentWorld()) return false;
     if (saveWorldBeforeReload && !preserveLoadedWorld)
     {
         Log::Info("Startup World is waiting for Native scripts; skipped the pre-build save.");
     }
 
+    std::string command;
+    return PrepareNativeBuild(command) && RunCommand(command, "Build Game C++")
+        && ReloadNativeGameModule(preserveLoadedWorld);
+}
+
+bool EditorSystem::PrepareNativeBuild(std::string& buildCommand)
+{
+    const std::string& nativeRoot = project.GetProjectRoot();
     std::string repositoryRoot = FindRepositoryRoot();
     if (repositoryRoot.empty())
     {
@@ -1442,7 +1591,6 @@ bool EditorSystem::BuildNativeGameModule(bool saveWorldBeforeReload)
         return false;
     }
 
-    std::filesystem::path buildDirectory = InteropText::PathFromUtf8(nativeRoot) / ProjectLayout::NativeBuildFolder;
     //定位唯一的游戏 C++ 工程文件，模块名随工程文件名。
     std::filesystem::path vcxProject;
     std::error_code scanError;
@@ -1474,7 +1622,7 @@ bool EditorSystem::BuildNativeGameModule(bool saveWorldBeforeReload)
     }
 
     std::string sdkRoot = ToCleanPath(sdkPath);
-    std::string buildCommand = Quote(msbuildPath)
+    buildCommand = Quote(msbuildPath)
         + " " + Quote(ToCleanPath(vcxProject))
         + " -t:Rebuild"
         + " -p:Configuration=" + BuildConfiguration + " -p:Platform=x64"
@@ -1486,8 +1634,25 @@ bool EditorSystem::BuildNativeGameModule(bool saveWorldBeforeReload)
         projectStatus = "Game C++ fingerprint capture failed. See the Console panel.";
         return false;
     }
-    if (!RunCommand(buildCommand, "Build Game C++")) return false;
+    return true;
+}
 
+bool EditorSystem::ReloadNativeGameModule(bool preserveLoadedWorld)
+{
+    //手动热重载时记录当前 World 实际依赖的游戏模块组件类型。
+    List<std::string> requiredTypes;
+    std::unordered_set<std::string> requiredTypeSet;
+    if (preserveLoadedWorld) app.GetWorld().ForEachEns([&](Ens& ens)
+        {
+            for (Component* component : ens.GetComponents())
+            {
+                Type* type = component ? component->GetType() : nullptr;
+                if (!type || type->GetModuleOwner() != &nativeGameModule) continue;
+                if (requiredTypeSet.insert(type->GetName()).second) requiredTypes.push_back(type->GetName());
+            }
+        });
+
+    const auto buildDirectory = InteropText::PathFromUtf8(project.GetProjectRoot()) / ProjectLayout::NativeBuildFolder;
     std::string modulePath = ToCleanPath(buildDirectory
         / (project.GetProjectName() + ProjectLayout::ModuleNameSuffix + ".dll"));
     std::string shadowDirectory = ToCleanPath(InteropText::PathFromUtf8(project.GetManagedRootPath()) / ".native-pie");
@@ -1534,7 +1699,7 @@ void EditorSystem::RequestPlay()
 
     //只要有构建在跑就排队，不能只看脚本是否过期：构建写到一半时可能已生成了新时间戳的
     //DLL 而源文件看起来都更旧，此时进 Play 做影子拷贝会拷到半成品
-    if (scriptBuildRunning)
+    if (IsScriptBuildRunning())
     {
         pendingPlayAfterScriptBuild = true;
         projectStatus = "Waiting for the running script build to finish...";
@@ -1549,7 +1714,7 @@ void EditorSystem::RequestPlay()
         pendingPlayAfterScriptBuild = true;
         RequestBuildScripts();
         //构建没起来（无项目、无 csproj）就不要再排队进 Play
-        if (!scriptBuildRunning) pendingPlayAfterScriptBuild = false;
+        if (!IsScriptBuildRunning()) pendingPlayAfterScriptBuild = false;
         return;
     }
 
@@ -1689,6 +1854,7 @@ void EditorSystem::RequestStop()
 
 void EditorSystem::RequestBuildPlayer()
 {
+    if (IsScriptBuildRunning()) return;
     if (project.IsTemporaryWorld()) { projectStatus = "Apply and return from prefab editing before building."; return; }
     if (playMode.IsPlaying())
     {
@@ -2301,7 +2467,12 @@ bool EditorSystem::RefreshInspectorGameAssembly()
     {
         ShutdownEditorScriptRuntime();
         managedBridge.UnloadGameAssembly();
-        if (!scriptBuildRunning) RequestBuildScripts();
+        if (buildStage == BuildStage::ReloadManaged)
+        {
+            buildStage = BuildStage::Managed;
+            managedBridge.RequestScriptBuild(GetProjectScriptProjectPath(), false, true);
+        }
+        else if (!IsScriptBuildRunning()) RequestBuildScripts();
         return false;
     }
     if (!FileExists(assemblyPath))
@@ -2317,8 +2488,7 @@ bool EditorSystem::RefreshInspectorGameAssembly()
     managedBridge.LoadGameAssembly(assemblyPath);
     panelManager.ApplyLayout(layout);
     //托管会话刚刚整体换过（同路径重编译也换），编辑态脚本域必须按新会话重建。
-    ReloadEditorScriptRuntime();
-    return true;
+    return ReloadEditorScriptRuntime();
 }
 
 //关闭编辑态脚本域；Play 期间由 Play 自己管理，这里不动。
@@ -2485,16 +2655,7 @@ List<std::string> EditorSystem::GetManagedDependencyDirectories() const
 bool EditorSystem::RunCommand(const std::string& command, const char* actionName)
 {
     Log::Info(("RunCommand: " + command).c_str());
-#if defined(_WIN32)
-    std::wstring nativeCommand = InteropText::Utf8ToWide(command);
-    //必须保留这层外引号：_wsystem 走 cmd /C，当命令以引号开头且以引号结尾时，
-    //cmd 会剥掉首尾两个引号再解析；命令内的带空格路径（如 "C:\Program Files\...\MSBuild.exe"）
-    //因此失去引号保护而被按空格截断。外层再包一对引号，让 cmd 剥掉外层、保留内层。
-    //切勿删除：删除后 Build Game C++ / Build Player 会报 'C:\Program' 不是内部或外部命令。
-    int result = _wsystem((L"\"" + nativeCommand + L"\"").c_str());
-#else
-    int result = std::system(command.c_str());
-#endif
+    int32 result = ExecuteBuildCommand(command);
     if (result == 0)
     {
         projectStatus = std::string(actionName) + " succeeded.";
@@ -2628,7 +2789,7 @@ const List<EditorShortcut>& EditorSystem::GetEditorShortcuts()
         //重导与重编由 Refresh 统一承担，Ctrl+R 与 Unity 的 Assets/Refresh 对齐。
         //不进 Project 菜单（那个菜单只留新建与载入）：重导的两个入口在 Project 面板的右键菜单里
         { nullptr, nullptr, "Ctrl+R", ImGuiKey_R, true, false, false, EditorShortcutScope::Global,
-            [](EditorSystem& editor) { editor.RequestRefresh(); } },
+            [](EditorSystem& editor) { if (!editor.blockRefreshShortcut) editor.RequestRefresh(); } },
 
         //手柄模式与坐标系跟随鼠标位置，鼠标不在场景视口内时不生效
         { nullptr, nullptr, "W", ImGuiKey_W, false, false, false, EditorShortcutScope::SceneView,
@@ -3084,6 +3245,12 @@ void EditorSystem::DrawNewProjectDialog()
 
     if (ImGui::Button("Create"))
     {
+        if (IsScriptBuildRunning())
+        {
+            dialogError = "Wait for the current build to finish before creating a project.";
+            ImGui::EndPopup();
+            return;
+        }
         if (project.IsTemporaryWorld() && !SaveCurrentWorld()) { ImGui::EndPopup(); return; }
         std::string runtimeDllPath = FindRuntimeCSharpDll();
         if (runtimeDllPath.empty())

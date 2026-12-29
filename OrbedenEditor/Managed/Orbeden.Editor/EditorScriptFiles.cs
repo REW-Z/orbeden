@@ -136,10 +136,12 @@ internal static class EditorScriptFiles
     }
 
     //按修改时间筛选需要重新计算哈希的文件
-    private static EditorAssetCache.Stamp ReadObservedStamp(string path)
+    private static EditorAssetCache.Stamp ReadObservedStamp(string path) => ReadObservedStamp(new FileInfo(path));
+
+    //目录枚举已取得源文件的修改时间，避免为每个 SDK 头文件再次查询磁盘。
+    private static EditorAssetCache.Stamp ReadObservedStamp(FileInfo file)
     {
-        path = Path.GetFullPath(path);
-        FileInfo file = new(path);
+        string path = file.FullName;
         bool exists = file.Exists;
         long modified = exists ? file.LastWriteTimeUtc.Ticks : 0;
         if (observedStamps.TryGetValue(path, out EditorAssetCache.Stamp? previous) && previous != null
@@ -157,16 +159,16 @@ internal static class EditorScriptFiles
     private static Dictionary<string, EditorAssetCache.Stamp> ReadBuildInputs(string root, bool native)
     {
         Dictionary<string, EditorAssetCache.Stamp> inputs = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string file in EnumerateBuildFiles(root))
+        foreach (FileInfo file in EnumerateBuildFiles(root))
         {
-            string extension = Path.GetExtension(file).ToLowerInvariant();
-            bool source = IsSource(file) && (native ? extension != ".cs" : extension == ".cs");
+            string extension = file.Extension.ToLowerInvariant();
+            bool source = native ? extension != ".cs" && IsSource(file.Name) : extension == ".cs";
             bool configuration = extension is ".props" or ".targets" || extension == (native ? ".vcxproj" : ".csproj");
             if (!source && !configuration)
             {
                 continue;
             }
-            inputs[Path.GetFullPath(file)] = ReadObservedStamp(file);
+            inputs[file.FullName] = ReadObservedStamp(file);
         }
 
         //收集当前项目实际引用的 SDK 文件
@@ -184,12 +186,12 @@ internal static class EditorScriptFiles
         string[] directories = native ? ["Native/Include", "Tools/OrbedenMetaGen"] : ["Tools/OrbedenMetaGen"];
         foreach (string directory in directories)
         {
-            foreach (string file in EnumerateBuildFiles(Path.Combine(sdk, directory)))
+            foreach (FileInfo file in EnumerateBuildFiles(Path.Combine(sdk, directory)))
             {
-                string extension = Path.GetExtension(file).ToLowerInvariant();
-                if (IsSource(file) || extension is ".dll" or ".json" or ".props" or ".targets" or ".csproj")
+                string extension = file.Extension.ToLowerInvariant();
+                if (IsSource(file.Name) || extension is ".dll" or ".json" or ".props" or ".targets" or ".csproj")
                 {
-                    inputs[file] = ReadObservedStamp(file);
+                    inputs[file.FullName] = ReadObservedStamp(file);
                 }
             }
         }
@@ -211,31 +213,28 @@ internal static class EditorScriptFiles
     }
 
     //枚举构建源文件并跳过生成目录与原始内容目录
-    private static IEnumerable<string> EnumerateBuildFiles(string root)
+    private static IEnumerable<FileInfo> EnumerateBuildFiles(string root)
     {
         if (!Directory.Exists(root))
         {
             yield break;
         }
-        Stack<string> pending = new();
-        pending.Push(root);
+        Stack<DirectoryInfo> pending = new();
+        pending.Push(new DirectoryInfo(root));
         while (pending.Count > 0)
         {
-            string directory = pending.Pop();
-            foreach (string child in Directory.EnumerateDirectories(directory))
+            DirectoryInfo directory = pending.Pop();
+            foreach (FileSystemInfo item in directory.EnumerateFileSystemInfos())
             {
-                string name = Path.GetFileName(child);
-                string relative = Path.GetRelativePath(root, child).Replace('\\', '/');
-                if (name.StartsWith('.') || generatedDirectories.Contains(relative)
-                    || (File.GetAttributes(child) & FileAttributes.ReparsePoint) != 0)
+                if (item is FileInfo file)
                 {
+                    yield return file;
                     continue;
                 }
-                pending.Push(child);
-            }
-            foreach (string file in Directory.EnumerateFiles(directory).Order(StringComparer.Ordinal))
-            {
-                yield return Path.GetFullPath(file);
+                if (item is DirectoryInfo child && !child.Name.StartsWith('.')
+                    && (child.Attributes & FileAttributes.ReparsePoint) == 0
+                    && !generatedDirectories.Contains(Path.GetRelativePath(root, child.FullName).Replace('\\', '/')))
+                    pending.Push(child);
             }
         }
     }

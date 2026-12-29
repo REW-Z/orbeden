@@ -62,6 +62,7 @@ private:
     void* RequestPasteSelectedFunction = nullptr;
     void* RequestToggleActiveSelectedFunction = nullptr;
     void* RequestScriptBuildFunction = nullptr;
+    void* ReportRefreshProgressFunction = nullptr;
     void* UpdateScriptBuildFunction = nullptr;
     void* ProcessWorldFileFunction = nullptr;
     void* CanModifyPrefabFunction = nullptr;
@@ -160,6 +161,9 @@ public:
 
     //请求托管侧异步构建脚本工程；reimport 为真时先重导已加载资源，outdated 为假时跳过编译。
     void RequestScriptBuild(const std::string& scriptProject, bool reimport, bool outdated);
+
+    //原生阶段与托管脚本构建共用一次进度，空阶段表示结束
+    void ReportRefreshProgress(const std::string& stage, float32 ratio = -1.0f);
 
     // 使用 Editor C# 发布用户游戏 NativeAOT 库。
     bool PublishGameAot(const std::string& repositoryRoot,

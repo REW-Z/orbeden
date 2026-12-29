@@ -12,17 +12,19 @@ namespace OrbedenEditor;
 /// 否则原生会一直停在"有构建在跑"，Ctrl+R 与 Play 一起失效。</summary>
 internal static class EditorRefresh
 {
-    //构建期间默认用模态浮窗（带取消）；改成 StatusBar 即默认不打断操作
-    private const EditorProgressSurface BuildSurface = EditorProgressSurface.Modal;
+    //仅在资源边界让出主线程，单次原生导入保持原子性。
+    private const int BatchMilliseconds = 5;
     //构建转发的输出上限：原生日志保留窗口只有 512 条，整段转发会挤掉用户已有的日志
     private const int MaxForwardedLines = 200;
     //重导原因清单的打印上限：理由同上，首次全量重导时清单可能上百条
     private const int MaxReportedReimports = 50;
 
     private enum Phase { Idle, Reimport, Compiling }
+    private static IEnumerator<(string Stage, float Ratio)>? resources;
+    internal static bool IsRefreshingAssets => phase == Phase.Reimport;
 
     private static Phase phase = Phase.Idle;
-    //先空转一帧：让进度浮窗画到屏幕上再进阻塞段，否则重导期间屏幕停在上一帧
+    //先让进度浮窗把新阶段绘制到屏幕。
     private static bool waitOneFrame;
     private static string scriptProject = string.Empty;
     private static bool buildOutdated;
@@ -48,8 +50,9 @@ internal static class EditorRefresh
         reimportedCount = 0;
         waitOneFrame = true;
         phase = reimport ? Phase.Reimport : Phase.Compiling;
-        EditorProgress.Begin("Script Build", reimport ? "Reimporting resources..." : "Compiling scripts...",
-            BuildSurface, true, Cancel);
+        if (reimport) resources = RefreshResources().GetEnumerator();
+        EditorProgress.Report(reimport ? "Refresh" : "Script Build",
+            reimport ? "Scanning asset catalog" : "Building Game C#", cancel: Cancel);
         EditorApplication.RequestRepaint();
     }
 
@@ -59,7 +62,7 @@ internal static class EditorRefresh
         phase = Phase.Idle;
         waitOneFrame = false;
         KillProcess();
-        EditorProgress.End();
+        ReleaseResources();
         EditorConsole.Error("Script build could not start: " + reason);
         EditorApplication.CompleteScriptBuild(false, false, false, 0);
     }
@@ -78,14 +81,20 @@ internal static class EditorRefresh
 
             if (phase == Phase.Reimport)
             {
-                //判定与重导都在本帧同步完成，期间不出帧
-                ReimportChangedSources();
+                if (resources!.MoveNext())
+                {
+                    var (stage, ratio) = resources.Current;
+                    EditorProgress.Report("Refresh", stage, ratio, Cancel);
+                    EditorApplication.RequestRepaint();
+                    return;
+                }
+                ReleaseResources();
                 if (!buildOutdated)
                 {
                     Finish(true, false);
                     return;
                 }
-                EditorProgress.Report("Compiling scripts...");
+                EditorProgress.Report("Refresh", "Building Game C#", cancel: Cancel);
                 phase = Phase.Compiling;
                 EditorApplication.RequestRepaint();
                 return;
@@ -100,41 +109,47 @@ internal static class EditorRefresh
         }
     }
 
-    //按内容哈希判定逐个重导已加载源：只有导入输入变了的才真正重新导入
-    private static void ReimportChangedSources()
+    private static void ReleaseResources()
     {
-        //顺带杀掉在飞的后台导入进程，让判定与重导期间资源缓存静止
-        EditorAssetCatalog.Instance.Refresh();
+        resources?.Dispose();
+        resources = null;
+    }
+
+    //每次让出主线程都会先提交进度，下一帧从同一项之后继续。
+    private static IEnumerable<(string Stage, float Ratio)> RefreshResources()
+    {
+        foreach (int scanned in EditorAssetCatalog.Instance.RefreshBatches(BatchMilliseconds))
+            yield return ($"Scanning asset catalog  {scanned} files", -1);
 
         List<string>? keys = EditorAssetReimportNative.GetLoadedSources();
         if (keys == null)
         {
-            //拿不到已加载源就退回无条件全量重导：慢，但不会漏
             EditorConsole.Warning("Loaded source enumeration is unavailable; reimporting everything.");
+            yield return ("Reimporting all loaded resources", -1);
             reimportedCount = EditorAssetsNative.ReimportAllAssets(EditorAssetCache.EncodeAllSettings());
-            return;
+            yield break;
         }
 
-        EditorProgress.Report($"Scanning {keys.Count} loaded source file(s)...");
-        List<(string Key, string Path, string Settings, string Reason)> pending = [];
-        foreach (string key in keys)
+        List<(string Key, string Path, string Reason)> pending = [];
+        if (keys.Count > 0) yield return ($"Checking resources  0 / {keys.Count}", 0);
+        Stopwatch timer = Stopwatch.StartNew();
+        for (int index = 0; index < keys.Count; ++index)
         {
-            string settingsRows = string.Empty;
+            string key = keys[index];
             string path = EditorAssetCache.ResolveSourcePath(key);
-            if (path.Length == 0)
-            {
-                pending.Add((key, path, settingsRows, "source file was not found"));
-                continue;
-            }
-            if (EditorAssetCache.NeedsReimport(path, out settingsRows, out string reason))
-                pending.Add((key, path, settingsRows, reason));
+            if (path.Length == 0) pending.Add((key, path, "source file was not found"));
+            else if (EditorAssetCache.NeedsReimport(path, out string reason)) pending.Add((key, path, reason));
+
+            if (timer.ElapsedMilliseconds < BatchMilliseconds) continue;
+            yield return ($"Checking resources  {index + 1} / {keys.Count}", (float)(index + 1) / keys.Count);
+            timer.Restart();
         }
 
         if (pending.Count == 0)
         {
             //两种入口都要有反馈，否则一次什么都没做的刷新看起来像没生效
             EditorConsole.Info($"Refresh: nothing to reimport among {keys.Count} loaded source(s).");
-            return;
+            yield break;
         }
 
         //先报出触发原因再干活：重导失败时这份清单就是线索
@@ -144,16 +159,23 @@ internal static class EditorRefresh
         if (pending.Count > MaxReportedReimports)
             EditorConsole.Info($"  ... and {pending.Count - MaxReportedReimports} more.");
 
-        EditorProgress.Report($"Reimporting {pending.Count} of {keys.Count} source file(s)...");
-        int count = 0;
-        foreach ((string key, string path, string settingsRows, _) in pending)
+        yield return ($"Reimporting resources  0 / {pending.Count}", 0);
+        timer.Restart();
+        for (int index = 0; index < pending.Count; ++index)
         {
-            if (EditorAssetsNative.ReimportAsset(key, false, settingsRows) <= 0) continue;
-            ++count;
-            //重导成功才记快照：失败时下次仍判为重导
-            if (path.Length != 0) EditorAssetCache.RecordLoadedImport(path);
+            var (key, path, _) = pending[index];
+            //跨帧期间设置可能变化。只为确实需要导入的资源编码，快照使用同一份设置。
+            var settings = path.Length == 0 ? null : EditorAssetCache.ReadSettings(path);
+            string rows = settings == null ? string.Empty : EditorAssetCache.EncodeSettingsTable(path, settings);
+            if (EditorAssetsNative.ReimportAsset(key, false, rows) > 0)
+            {
+                ++reimportedCount;
+                if (settings != null) EditorAssetCache.RecordLoadedImport(path, settings);
+            }
+            if (timer.ElapsedMilliseconds < BatchMilliseconds) continue;
+            yield return ($"Reimporting resources  {index + 1} / {pending.Count}", (float)(index + 1) / pending.Count);
+            timer.Restart();
         }
-        reimportedCount = count;
     }
 
     //推进编译阶段：起进程、等退出、收结果
@@ -217,7 +239,7 @@ internal static class EditorRefresh
         Finish(false, true);
     }
 
-    //结算一次构建：杀进程、收起进度，再把结果交给原生
+    //只结束托管阶段，浮窗由原生在预编译和程序集重载完成后统一收起。
     private static void Finish(bool succeeded, bool cancelled)
     {
         if (phase == Phase.Idle) return;
@@ -225,7 +247,7 @@ internal static class EditorRefresh
         waitOneFrame = false;
         KillProcess();
         if (cancelled) compiledScripts = false;
-        EditorProgress.End();
+        ReleaseResources();
         if (cancelled) EditorConsole.Warning("Script build cancelled.");
         else if (!succeeded) EditorConsole.Error("Script build failed. See the lines above for the compiler output.");
         EditorApplication.CompleteScriptBuild(succeeded, cancelled, compiledScripts, reimportedCount);

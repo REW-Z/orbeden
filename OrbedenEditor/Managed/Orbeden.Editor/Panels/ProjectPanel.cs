@@ -204,7 +204,7 @@ internal sealed class ProjectPanel : EditorPanel
             EditorAssetInspection.Select(selectedEntryPath);
         }
 
-        if (Interlocked.Exchange(ref refreshRequested, 0) != 0)
+        if (!EditorRefresh.IsRefreshingAssets && Interlocked.Exchange(ref refreshRequested, 0) != 0)
         {
             EditorAssetCatalog.Instance.Refresh();
             if (!Directory.Exists(currentDirectory)) currentDirectory = EditorAssetCatalog.Instance.ContentRoot;

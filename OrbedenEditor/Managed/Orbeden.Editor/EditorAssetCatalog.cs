@@ -54,20 +54,32 @@ internal sealed class EditorAssetCatalog : IObjectFieldAssetProvider
     /// <summary>重新扫描当前项目资源。</summary>
     public void Refresh()
     {
+        foreach (int _ in RefreshBatches(int.MaxValue)) { }
+    }
+
+    //分帧扫描时只维护局部集合，用户取消后仍保留上一次完整索引。
+    internal IEnumerable<int> RefreshBatches(int budgetMilliseconds)
+    {
         EditorAssetInspection.Invalidate();
-        EditorAssetCache.BeginScan();
-        indexedContentRoot = PathDefines.ContentRoot;
-        if (string.IsNullOrWhiteSpace(indexedContentRoot)) return;
-
-        string root = ContentRoot;
-        if (!Directory.Exists(root)) return;
-
-        foreach (string file in EnumerateSourceFiles(root))
+        string contentRoot = PathDefines.ContentRoot;
+        HashSet<string> sources = new(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(contentRoot) && Directory.Exists(contentRoot))
         {
-            if (EditorAssetInspection.CanInspect(file)) EditorAssetCache.Queue(file);
+            Stopwatch timer = Stopwatch.StartNew();
+            int scanned = 0;
+            foreach (string file in EnumerateSourceFiles(Path.GetFullPath(contentRoot)))
+            {
+                if (file.EndsWith(".resinfo", StringComparison.OrdinalIgnoreCase))
+                    EditorAssetCache.CheckMetadata(file);
+                else if (EditorAssetInspection.HasImporter(file)) sources.Add(file);
+                ++scanned;
+                if (timer.ElapsedMilliseconds < budgetMilliseconds) continue;
+                yield return scanned;
+                timer.Restart();
+            }
         }
-        EditorAssetCache.EndScan();
-
+        EditorAssetCache.SetSources(sources);
+        indexedContentRoot = contentRoot;
     }
 
     //把资源磁盘路径转换为内容根相对 Key。内容根之外的路径返回空：
@@ -82,21 +94,22 @@ internal sealed class EditorAssetCatalog : IObjectFieldAssetProvider
     //递归枚举资源源文件，跳过原始内容和隐藏目录
     private static IEnumerable<string> EnumerateSourceFiles(string contentRoot)
     {
-        Stack<string> pending = new();
-        pending.Push(contentRoot);
+        Stack<DirectoryInfo> pending = new();
+        pending.Push(new DirectoryInfo(contentRoot));
         while (pending.Count > 0)
         {
-            string directory = pending.Pop();
-            foreach (string child in Directory.EnumerateDirectories(directory))
+            DirectoryInfo directory = pending.Pop();
+            foreach (FileSystemInfo item in directory.EnumerateFileSystemInfos())
             {
-                if (PathDefines.IsRawContentPath(Path.GetRelativePath(contentRoot, child))) continue;
-                if (Path.GetFileName(child).StartsWith('.') || (File.GetAttributes(child) & FileAttributes.ReparsePoint) != 0) continue;
-                pending.Push(child);
-            }
-
-            foreach (string file in Directory.EnumerateFiles(directory))
-            {
-                yield return file;
+                if (item is DirectoryInfo child)
+                {
+                    if (child.Name.StartsWith('.') || (child.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if (PathDefines.IsRawContentPath(Path.GetRelativePath(contentRoot, child.FullName))) continue;
+                    pending.Push(child);
+                }
+                else if ((item.Attributes & FileAttributes.ReparsePoint) == 0
+                    || !item.Name.EndsWith(".resinfo", StringComparison.OrdinalIgnoreCase))
+                    yield return item.FullName;
             }
         }
     }

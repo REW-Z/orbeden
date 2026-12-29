@@ -218,6 +218,22 @@ void main()
         color = mix(color, tracedColor, traceWeight);
     }
 
+    //估算太阳方向的气溶胶斜柱厚度，按星球曲率限制掠射光程
+    if (muSun > 0.86 && height < AtmosphereTopHeight && u_AtmosphereAerosolDensity > 0.0)
+    {
+        float sunUp = dot(u_AtmosphereCameraUp, u_AtmosphereSunDirection);
+        float slant = inversesqrt(sunUp * sunUp + 2.0 * AtmosphereMieHeight / (AtmosphereGroundRadius + height));
+        float column = AtmosphereMieScattering * u_AtmosphereAerosolDensity * AtmosphereMieHeight
+            * exp(-height / AtmosphereMieHeight) * slant;
+
+        //按视线夹角叠加日盘近旁的前向散射和外侧柔光
+        float chord2 = 2.0 * max(0.0, 1.0 - muSun);
+        vec2 lobes = inversesqrt(1.0 + vec2(2400.0, 64.0) * chord2);
+        float glow = dot(lobes * lobes * lobes, vec2(reflectionCapture ? 0.0 : 4200.0, 135.0));
+        vec3 sunlight = u_AtmosphereSunRadiance.rgb * SampleSunTransmittance(height, sunUp);
+        color += sunlight * (column * glow * smoothstep(0.86, 0.96, muSun) * (1.0 - groundCoverage));
+    }
+
     //绘制背景中的太阳盘，反射中的太阳高光由材质的主光计算
     if (!reflectionCapture)
     {

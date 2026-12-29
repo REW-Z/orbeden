@@ -11,6 +11,7 @@
 #include "Runtime/EnsId.h"
 
 #include <atomic>
+#include <future>
 #include <string>
 
 class ManagedPanelAdapter;
@@ -88,14 +89,24 @@ private:
         bool compiled = false;
         int32 reimportedCount = 0;
     };
-    bool scriptBuildRunning = false;
+    //每个同步阶段开始前先提交一帧带阶段名的进度。手动构建 C# 直接从 Managed 开始。
+    enum class BuildStage
+    {
+        Idle, Opening, Prepare, CheckNative, SaveWorld, BuildNative, WaitNative, ReloadNative,
+        CollectShaders, LoadShaders, CheckManaged, Managed, PrecompileShaders, ReloadManaged, Finish
+    };
+    BuildStage buildStage = BuildStage::Idle;
+    bool IsScriptBuildRunning() const { return buildStage != BuildStage::Idle; }
+    bool blockRefreshShortcut = false;
+    std::string refreshScriptProject;
+    std::future<int32> nativeBuild;
     bool refreshBuiltNative = false;
     List<std::string> refreshShaderKeys;
+    usize refreshShaderIndex = 0;
     //托管侧改完编辑器外观配置后的重建请求；帧边界处理
     bool editorGuiConfigPending = false;
     WindowGraphicsApi pendingGraphicsApi = WindowGraphicsApi::None;
     std::string graphicsBackendStatus;
-    bool scriptBuildCompleted = false;
     bool pendingPlayAfterScriptBuild = false;
     ScriptBuildResult pendingScriptBuildResult;
 
@@ -274,6 +285,8 @@ private:
 
     //构建并热重载项目 C++ 模块。
     bool BuildNativeGameModule(bool saveWorldBeforeReload);
+    bool PrepareNativeBuild(std::string& command);
+    bool ReloadNativeGameModule(bool preserveLoadedWorld);
 
     //把内容根内的资源 cook 到 ResourceCache，并重建当前场景
     bool CookPlayerContent(std::string& error);
@@ -300,7 +313,13 @@ private:
     //准备脚本构建：定位脚本工程、修复 MSBuild 配置、同步 Core C# 运行库引用
     bool PrepareScriptBuild(std::string& outScriptProject, std::string& outError) const;
 
-    //应用后台脚本构建的结算结果：重载程序集、写状态、必要时进 Play
+    //刷新和脚本构建共用的帧边界调度
+    void AdvanceScriptBuild();
+    void SetBuildStage(BuildStage stage, const std::string& label);
+    void EndScriptBuild();
+    void AbortRefresh();
+
+    //完成构建并处理排队的 Play
     void ApplyCompletedScriptBuild();
 
     //收集资源刷新涉及的图形着色器

@@ -153,7 +153,7 @@ Windows x64 Editor/PIE 使用 CLR；Player 的 Core/Game C# 使用目标平台 N
 
    每次打开或新建项目时，Debug 和 Release Editor 都会验证当前 Editor 的 SDK，并自动刷新当前游戏工程 `Lib/OrbedenCore.CSharp.dll`、`Lib/Orbeden.Game.targets` 和 `Lib/OrbedenSdk.path`，同时将脚本工程导入迁移到新的共享游戏构建目标并删除旧转发文件；原生头文件、库与 MetaGen 工具继续通过 SDK 路径引用。也可在 Dev 面板点击 `Update SDK` 手动执行同一同步流程。同步还会生成或刷新 `.vscode/c_cpp_properties.json`，写入当前 SDK 和第三方头文件路径、C++20、Windows x64 MSVC 模式与 Debug 宏，编译器由微软 C/C++ 扩展自动检测。配置由引擎维护，首次覆盖自定义配置前备份为 `c_cpp_properties.json.bak`，内容未变时不重写路径和配置文件。同步保留 `Content/`，不执行内容重置；自动同步发生在项目加载后的原生模块检查之前，手动同步本身不执行编译。结果显示在项目状态和 Console，手动同步完成后通过 `Build Game C++`、`Build Game C#` 重建游戏模块。
 
-3. **Debug 验证（可选）**：用 Debug Editor 打开 `.oeproj`；当前 Editor 的 SDK 引用与 VSCode 配置会自动同步到项目，Release Editor 同样执行此检查。按 `Ctrl+R` 检查脚本内容指纹，按需构建 C++ 模块与 C# 程序集；也可点击 `Build Game C#` 强制生成 `{ProjectRoot}/Build/Managed/{AssemblyName}.dll`，用于 Inspector 和 PIE。C# 构建在后台进程里跑；C++ 沿用同步 MSBuild 与模块重载流程。
+3. **Debug 验证（可选）**：用 Debug Editor 打开 `.oeproj`；当前 Editor 的 SDK 引用与 VSCode 配置会自动同步到项目，Release Editor 同样执行此检查。按 `Ctrl+R` 检查脚本内容指纹，按需构建 C++ 模块与 C# 程序集；也可点击 `Build Game C#` 强制生成 `{ProjectRoot}/Build/Managed/{AssemblyName}.dll`，用于 Inspector 和 PIE。`Ctrl+R` 在后台执行 C++ 和 C# 构建，主线程在帧边界重载模块与程序集。打开项目和手动 `Build Game C++` 仍同步等待 MSBuild。
 
 4. **Release Player**：用 Release Editor 选择 `Target Platform` 并点击 `Build Player`。Editor 先将 Core/Game C# 发布为目标平台 NativeAOT 库，再以 MSBuild 构建 `OrbedenGame.vcxproj`：该工程编译游戏 C++ 源码，链接 SDK 预编译的 `OrbedenCoreStatic.lib`、第三方静态库与 AOT 导入库，并把 AOT DLL、`glfw3.dll` 拷贝到输出目录 `{ProjectRoot}/Build/windows-x64/bin/`。**Player 不编译 Core 源码**：SDK 静态库缺失时构建直接失败并提示重新构建 `OrbedenCore.vcxproj`，不会回退到源码编译。
 

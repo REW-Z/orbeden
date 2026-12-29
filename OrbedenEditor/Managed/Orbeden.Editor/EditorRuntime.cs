@@ -263,6 +263,18 @@ public static class EditorRuntime
         }
     }
 
+    /// <summary>沿用刷新中的计时和显示位置，原生阶段不能中断模块与场景切换。</summary>
+    [UnmanagedCallersOnly]
+    public static unsafe void ReportRefreshProgress(byte* stage, int length, float ratio)
+    {
+        try
+        {
+            if (length == 0) EditorProgress.End();
+            else EditorProgress.Report("Refresh", ReadUtf8(stage, length), ratio);
+        }
+        catch (Exception ex) { Console.Error.WriteLine($"Editor refresh progress failed: {ex}"); }
+    }
+
     /// <summary>开始一次后台脚本构建；原生已完成工程准备与过期判断。</summary>
     [UnmanagedCallersOnly]
     public static unsafe void RequestScriptBuild(byte* scriptProject, int scriptProjectLength, byte reimport, byte outdated)

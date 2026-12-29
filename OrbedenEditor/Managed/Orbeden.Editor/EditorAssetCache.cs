@@ -34,7 +34,8 @@ internal static class EditorAssetCache
     private sealed record Job(string Source, Entry Entry, Process Process,
         Task<string> Output, Task<string> Error, DateTime Started, FileStamp SourceStamp);
     private static readonly Dictionary<string, Entry> entries = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> sources = new(StringComparer.OrdinalIgnoreCase);
+    private static string[] sources = [];
+    private static int nextSource;
     private static readonly Dictionary<string, ImportStatus> loadedImports = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, (FileStamp File, long Length, string Hash)> contentStamps = new(StringComparer.OrdinalIgnoreCase);
     //哈希分块读取的复用缓冲区，避免大贴图整块进内存
@@ -209,11 +210,13 @@ internal static class EditorAssetCache
         if (root != current)
         {
             entries.Clear();
-            sources.Clear();
+            sources = [];
             loadedImports.Clear();
             root = current;
         }
+        //显式刷新也要识别长度和修改时间相同的替换文件，单次扫描中复用依赖的哈希。
         contentStamps.Clear();
+        nextSource = 0;
         foreach (Entry entry in entries.Values) { entry.Attempted = false; entry.Error = string.Empty; entry.NeedsImport |= force; }
     }
 
@@ -373,13 +376,10 @@ internal static class EditorAssetCache
         return string.Empty;
     }
 
-    /// <summary>判断某个已加载源是否需要重导；需要时给出该源的设置行表与触发原因。判定只在 Ctrl+R 路径上调用。</summary>
-    internal static bool NeedsReimport(string path, out string settingsRows, out string reason)
+    /// <summary>判断已加载源是否发生变化。清单中的依赖和设置只读一次。</summary>
+    internal static bool NeedsReimport(string path, out string reason)
     {
-        settingsRows = string.Empty;
         reason = string.Empty;
-        Dictionary<string, string> settings = ReadSettings(path);
-        settingsRows = EncodeSettingsTable(path, settings);
         //读取主进程已加载对象的导入快照
         if (!loadedImports.TryGetValue(path, out ImportStatus? snapshot) || snapshot.Inputs.Count == 0)
         {
@@ -390,31 +390,32 @@ internal static class EditorAssetCache
         //平台不一致必须重导，与文件时间戳无关
         if (!PlatformMatches())
         {
-            settingsRows = EncodeSettingsTable(path, settings);
             reason = "target platform changed";
             return true;
         }
 
+        Manifest? manifest = ReadManifest(GetMetadataPath(path));
+        Dictionary<string, string> settings = manifest?.Settings ?? ReadSettings(path);
         bool settingsMatch = ComputeSettingsHash(settings) == snapshot.SettingsHash;
         //核对当前依赖集合的内容指纹
-        if (settingsMatch && ComputeContentHash(ReadInputStamps(path)) == snapshot.ContentHash) return false;
+        if (settingsMatch && ComputeContentHash(ReadInputStamps(path, manifest, settings)) == snapshot.ContentHash) return false;
 
-        settingsRows = EncodeSettingsTable(path, settings);
         reason = settingsMatch ? "content changed" : "import settings changed";
         return true;
     }
 
     /// <summary>记录主进程已加载对象的导入输入，不修改后台清单。</summary>
-    internal static void RecordLoadedImport(string path)
+    internal static void RecordLoadedImport(string path, Dictionary<string, string>? settings = null)
     {
-        List<Stamp> inputs = ReadInputStamps(path);
-        loadedImports[path] = new(inputs, ComputeSettingsHash(ReadSettings(path)), ComputeContentHash(inputs));
+        Manifest? manifest = ReadManifest(GetMetadataPath(path));
+        settings ??= manifest?.Settings ?? ReadSettings(path);
+        List<Stamp> inputs = ReadInputStamps(path, manifest, settings);
+        loadedImports[path] = new(inputs, ComputeSettingsHash(settings), ComputeContentHash(inputs));
     }
 
     //收集某个源参与哈希的全部输入文件：源文件加上伴生文件记录的依赖
-    private static List<Stamp> ReadInputStamps(string path, Manifest? manifest = null)
+    private static List<Stamp> ReadInputStamps(string path, Manifest? manifest, Dictionary<string, string>? settings = null)
     {
-        manifest ??= ReadManifest(GetMetadataPath(path));
         HashSet<string> inputs = new(StringComparer.OrdinalIgnoreCase) { GetRelativePath(path) };
         foreach (string dependency in manifest?.Dependencies ?? [])
         {
@@ -422,7 +423,7 @@ internal static class EditorAssetCache
         }
 
         //收集当前设置引用的字符文件
-        Dictionary<string, string> settings = manifest?.Settings ?? ReadSettings(path);
+        settings ??= manifest?.Settings ?? ReadSettings(path);
         if (settings.GetValueOrDefault("prebakeCharacterSet") != "None"
             && settings.TryGetValue("prebakeTextFile", out string? textFile) && !string.IsNullOrEmpty(textFile))
         {
@@ -569,7 +570,7 @@ internal static class EditorAssetCache
             entry.Manifest = null;
             entry.Attempted = false;
         }
-        if (!entry.Attempted && job == null)
+        if (!entry.Attempted && job == null && !EditorRefresh.IsRefreshingAssets)
         {
             entry.Attempted = true;
             try
@@ -619,45 +620,41 @@ internal static class EditorAssetCache
         return File.ReadAllText(Path.Combine(GetBlobDirectory(path), data.Prefab), InteropText.Utf8);
     }
 
-    /// <summary>目录扫描只登记待索引文件，不在扫描阶段解析复合资源。</summary>
-    internal static void BeginScan() => sources.Clear();
-
-    /// <summary>清除已移走资源的产物与不再使用的脚本伴生文件。</summary>
-    internal static void EndScan()
+    /// <summary>发布完整的源文件列表，按扫描顺序验证缓存。</summary>
+    internal static void SetSources(HashSet<string> scanned)
     {
-        foreach (string path in entries.Keys.Where(path => !sources.Contains(path)).ToArray()) entries.Remove(path);
-
-        if (root.Length == 0 || !Directory.Exists(root)) return;
-        foreach (string metadata in Directory.EnumerateFiles(root, "*" + MetadataExtension,
-            new EnumerationOptions { RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint }))
-        {
-            //伴生文件与源文件同名同址，只多一个后缀
-            string source = metadata[..^MetadataExtension.Length];
-            if (PathDefines.IsRawContentPath(GetRelativePath(source))) continue;
-            if (EditorScriptFiles.IsSource(source))
-            {
-                File.Delete(metadata);
-                File.Delete(metadata + ".tmp");
-                continue;
-            }
-            if (!File.Exists(source)) DeleteAsset(source);
-        }
+        foreach (string path in entries.Keys.Where(path => !scanned.Contains(path)).ToArray()) entries.Remove(path);
+        sources = [.. scanned];
+        nextSource = 0;
     }
 
-    /// <summary>把支持的源文件加入串行后台索引队列。</summary>
-    internal static void Queue(string path) => sources.Add(path);
+    /// <summary>扫描目录时顺便清理孤立清单和脚本伴生文件，避免重复遍历 Content。</summary>
+    internal static void CheckMetadata(string metadata)
+    {
+        string source = metadata[..^MetadataExtension.Length];
+        if (EditorScriptFiles.IsSource(source))
+        {
+            File.Delete(metadata);
+            File.Delete(metadata + ".tmp");
+        }
+        else if (!File.Exists(source)) DeleteAsset(source);
+    }
 
-    /// <summary>每帧推进一个工作进程，保证未展开的资源也能进入 ObjectField 候选列表。</summary>
+    /// <summary>保留扫描位置，每次失效后只验证一轮，等待工作进程时不从头扫描。</summary>
     internal static void Update()
     {
-        if (PathDefines.ContentRoot.Length == 0) return;
+        if (EditorRefresh.IsRefreshingAssets || PathDefines.ContentRoot.Length == 0) return;
         Pump();
-        if (job != null) return;
-        foreach (string path in sources)
+        if (job != null || nextSource >= sources.Length) return;
+        Stopwatch timer = Stopwatch.StartNew();
+        while (nextSource < sources.Length)
         {
-            if (!File.Exists(path)) continue;
-            Get(path);
+            string path = sources[nextSource++];
+            if (File.Exists(path)) Get(path);
             if (job != null) return;
+            if (timer.ElapsedMilliseconds < 4) continue;
+            EditorApplication.RequestRepaint();
+            return;
         }
     }
 

@@ -2293,6 +2293,7 @@ bool ManagedEditorBridge::Initialize(EditorClrHost& host,
         || !clrHost->BindFunction(editorAssemblyPath, EditorTypeName, EditorRequestPasteSelectedMethod, &RequestPasteSelectedFunction)
         || !clrHost->BindFunction(editorAssemblyPath, EditorTypeName, EditorRequestToggleActiveSelectedMethod, &RequestToggleActiveSelectedFunction)
         || !clrHost->BindFunction(editorAssemblyPath, EditorTypeName, EditorRequestScriptBuildMethod, &RequestScriptBuildFunction)
+        || !clrHost->BindFunction(editorAssemblyPath, EditorTypeName, "ReportRefreshProgress", &ReportRefreshProgressFunction)
         || !clrHost->BindFunction(editorAssemblyPath, EditorTypeName, "UpdateScriptBuild", &UpdateScriptBuildFunction)
         || !clrHost->BindFunction(editorAssemblyPath, EditorTypeName, EditorGetInitializationErrorMethod, reinterpret_cast<void**>(&getInitializationError)))
     {
@@ -2458,6 +2459,7 @@ void ManagedEditorBridge::Shutdown()
     RequestPasteSelectedFunction = nullptr;
     RequestToggleActiveSelectedFunction = nullptr;
     RequestScriptBuildFunction = nullptr;
+    ReportRefreshProgressFunction = nullptr;
     UpdateScriptBuildFunction = nullptr;
     initialized = false;
     clrHost = nullptr;
@@ -2692,6 +2694,14 @@ void ManagedEditorBridge::RequestScriptBuild(const std::string& scriptProject, b
     ManagedRequestScriptBuildFn requestScriptBuild = reinterpret_cast<ManagedRequestScriptBuildFn>(RequestScriptBuildFunction);
     requestScriptBuild(reinterpret_cast<const uint8*>(scriptProject.data()), static_cast<int32>(scriptProject.size()),
         reimport ? 1 : 0, outdated ? 1 : 0);
+}
+
+void ManagedEditorBridge::ReportRefreshProgress(const std::string& stage, float32 ratio)
+{
+    if (!initialized || !ReportRefreshProgressFunction) return;
+    using Function = void(CORECLR_DELEGATE_CALLTYPE*)(const uint8*, int32, float32);
+    reinterpret_cast<Function>(ReportRefreshProgressFunction)(
+        reinterpret_cast<const uint8*>(stage.data()), static_cast<int32>(stage.size()), ratio);
 }
 
 //绘制后台任务的进度浮层，必须在顶层窗口上下文调用

@@ -9,14 +9,14 @@ internal enum EditorProgressSurface
     Modal,
 }
 
-/// <summary>编辑器唯一的进度状态源。任务方只调 Begin/Report/End，两个展示位都读这里。
+/// <summary>编辑器唯一的进度状态源。任务方只调 Report/End，两个展示位都读这里。
 ///
 /// 生产者与消费者都在主线程：推进与绘制都在原生每帧的回调里，因此不加锁。
 /// 空闲编辑器不出帧，所以任务在跑期间必须由任务方每帧请求重绘。</summary>
 internal static class EditorProgress
 {
     //弹窗 ID 固定，标题在前，ImGui 用 ### 之后的部分认窗口
-    private const string ModalId = "Script Build###editor_progress_modal";
+    private const string ModalId = "###editor_progress_modal";
     private const float ModalWidth = 460.0f;
     private const float ModalBarHeight = 18.0f;
     private const float StatusBarBarHeight = 8.0f;
@@ -27,11 +27,11 @@ internal static class EditorProgress
     private const float StatusBarBarMinWidth = 64.0f;
 
     private static readonly EditorRectPrimitive[] rects = new EditorRectPrimitive[4];
-    private static readonly GuiContent title = new();
-    private static string detail = string.Empty;
+    private static string title = string.Empty;
+    private static readonly GuiContent stageLabel = new();
     private static readonly GuiContent statusLabel = new();
     private static readonly GuiContent clock = new();
-    private static readonly GuiContent modalDetail = new();
+    private static readonly GuiContent elapsedLabel = new();
     private static readonly GuiContent modalTitle = new(ModalId);
     private static readonly GuiContent barId = new("##editor_progress_bar");
     private static readonly GuiContent cancelLabel = new("Cancel##editor_progress_cancel");
@@ -40,40 +40,27 @@ internal static class EditorProgress
     private static float ratio = -1.0f;
     private static EditorProgressSurface surface = EditorProgressSurface.StatusBar;
     private static bool active;
-    private static bool canCancel;
     private static Action? onCancel;
     private static DateTime startedAt;
     private static bool modalOpenRequested;
 
-    /// <summary>开始一个任务并设定展示位；进度重置为不确定态。</summary>
-    internal static void Begin(string taskTitle, string taskDetail, EditorProgressSurface taskSurface,
-        bool taskCanCancel, Action? cancelAction)
+    /// <summary>首次报告时打开浮窗。跨阶段保持标题、计时和用户选择的显示位置。</summary>
+    internal static void Report(string taskTitle, string stage, float taskRatio = -1.0f, Action? cancel = null)
     {
-        title.Text = taskTitle;
-        detail = taskDetail;
-        statusLabel.Text = title.Text + "  ·  " + detail;
-        ratio = -1.0f;
-        surface = taskSurface;
-        canCancel = taskCanCancel;
-        onCancel = cancelAction;
-        startedAt = DateTime.UtcNow;
-        displayedSeconds = -1;
-        RefreshClockContent();
-        active = true;
-        //不在这里开弹窗：任务在同一帧内结束时不至于闪一下
-        modalOpenRequested = taskSurface == EditorProgressSurface.Modal;
-    }
-
-    /// <summary>更新阶段文案；ratio 传非负数才转成确定进度，传负数保持不确定进度。</summary>
-    internal static void Report(string taskDetail, float taskRatio = -1.0f)
-    {
-        if (detail != taskDetail)
+        if (!active)
         {
-            detail = taskDetail;
-            statusLabel.Text = title.Text + "  ·  " + detail;
-            if (surface == EditorProgressSurface.Modal) modalDetail.Text = detail + "   " + clock.Text;
+            title = taskTitle;
+            modalTitle.Text = title + ModalId;
+            surface = EditorProgressSurface.Modal;
+            startedAt = DateTime.UtcNow;
+            displayedSeconds = -1;
+            active = true;
+            modalOpenRequested = true;
         }
-        if (taskRatio >= 0.0f) ratio = Math.Clamp(taskRatio, 0.0f, 1.0f);
+        stageLabel.Text = "Stage   " + stage;
+        statusLabel.Text = title + "  ·  " + stage;
+        ratio = taskRatio;
+        onCancel = cancel;
     }
 
     /// <summary>结束任务并收起进度；可重复调用。</summary>
@@ -81,7 +68,6 @@ internal static class EditorProgress
     {
         active = false;
         modalOpenRequested = false;
-        canCancel = false;
         onCancel = null;
     }
 
@@ -121,7 +107,7 @@ internal static class EditorProgress
     {
         if (modalOpenRequested)
         {
-            NativeEditorGUI.OpenPopup(ModalId);
+            NativeEditorGUI.OpenPopup(modalTitle.Text);
             modalOpenRequested = false;
         }
 
@@ -144,8 +130,8 @@ internal static class EditorProgress
     private static void DrawModalBody()
     {
         RefreshClockContent();
-        EditorGUI.Label(title);
-        EditorGUI.Label(modalDetail);
+        EditorGUI.Label(stageLabel);
+        EditorGUI.Label(elapsedLabel);
         EditorGUI.Separator();
 
         vector2 origin = NativeEditorGUI.GetCursorScreenPos();
@@ -155,7 +141,7 @@ internal static class EditorProgress
         DrawBar(origin, width, ModalBarHeight);
 
         EditorGUI.Separator();
-        if (canCancel && EditorGUI.Button(cancelLabel))
+        if (onCancel != null && EditorGUI.Button(cancelLabel))
         {
             //先收起弹窗再执行动作，动作里再弹窗也不会被自己顶掉
             Action? action = onCancel;
@@ -163,7 +149,7 @@ internal static class EditorProgress
             action?.Invoke();
             return;
         }
-        if (canCancel) EditorGUI.SameLine();
+        if (onCancel != null) EditorGUI.SameLine();
         if (EditorGUI.Button(backgroundLabel))
         {
             surface = EditorProgressSurface.StatusBar;
@@ -205,6 +191,6 @@ internal static class EditorProgress
         if (seconds == displayedSeconds) return;
         displayedSeconds = seconds;
         clock.Text = $"{(int)elapsed.TotalMinutes:00}:{elapsed.Seconds:00}";
-        if (surface == EditorProgressSurface.Modal) modalDetail.Text = detail + "   " + clock.Text;
+        elapsedLabel.Text = "Elapsed   " + clock.Text;
     }
 }

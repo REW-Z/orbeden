@@ -56,7 +56,10 @@ internal static class EditorAssetInspection
 
     /// <summary>扩展名只用于选择导入器，不推断子资源。</summary>
     internal static bool CanInspect(string path) => !PathDefines.IsRawContentPath(EditorAssetCatalog.Instance.ToResourceKey(path))
-        && Path.GetExtension(path).ToLowerInvariant() is (
+        && HasImporter(path);
+
+    //目录扫描已在进入目录前排除 RawContent，避免每个文件跨托管边界取内容根。
+    internal static bool HasImporter(string path) => Path.GetExtension(path).ToLowerInvariant() is (
         ".obj" or ".orbmat" or ".orbsky" or ".gltf" or ".glb" or ".png" or ".jpg" or ".jpeg" or ".tga" or ".bmp"
         or ".orbshader" or ".glsl" or ".orbo" or ".ttf" or ".otf" or ".ttc"
         or ".txt" or ".xml" or ".json" or ".csv" or ".yaml" or ".fnt" or ".bytes");
