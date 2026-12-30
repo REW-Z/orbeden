@@ -1525,7 +1525,7 @@ internal static class GeneratedBindingRegistration
         NativeBindingRuntime.Register(typeof(global::Orbeden.Shader), "Shader", 15080754076493160853UL, (ens, pointer) => new global::Orbeden.Shader(pointer));
         NativeBindingRuntime.Register(typeof(global::Orbeden.Skybox), "Skybox", 5502695681722555340UL, (ens, pointer) => new global::Orbeden.Skybox(pointer));
         NativeBindingRuntime.Register(typeof(global::Orbeden.TextResource), "TextResource", 11768548724227209485UL, (ens, pointer) => new global::Orbeden.TextResource(pointer));
-        NativeBindingRuntime.Register(typeof(global::Orbeden.Texture2D), "Texture2D", 5910295945204820263UL, (ens, pointer) => new global::Orbeden.Texture2D(pointer));
+        NativeBindingRuntime.Register(typeof(global::Orbeden.Texture2D), "Texture2D", 5475307002914570662UL, (ens, pointer) => new global::Orbeden.Texture2D(pointer));
         NativeBindingRuntime.Register(typeof(global::Orbeden.Camera), "Camera", 1701664351275001347UL, (ens, pointer) => new global::Orbeden.Camera(ens!, pointer));
         NativeBindingRuntime.Register(typeof(global::Orbeden.CharacterController), "CharacterController", 5662530419562788132UL, (ens, pointer) => new global::Orbeden.CharacterController(ens!, pointer));
         NativeBindingRuntime.Register(typeof(global::Orbeden.Collider), "Collider", 12749141742602514061UL, null);
@@ -3919,69 +3919,76 @@ namespace Orbeden
 public unsafe partial class Texture2D : global::Orbeden.Object
 {
     protected internal Texture2D(IntPtr pointer) : base(pointer) { }
+    public bool @Blit(global::Orbeden.Material? @material)
+    {
+        byte result = default;
+        var callback = (delegate* unmanaged[Cdecl]<int, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 0, this);
+        NativeBindingRuntime.Check(callback(InstanceId, NativeBindingRuntime.GetObjectId(@material), &result));
+        return result != 0;
+    }
     public void @ClearDirty()
     {
-        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 0, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 1, this);
         NativeBindingRuntime.Check(callback(InstanceId));
     }
     public static global::Orbeden.Texture2D? @CreateDynamic(int @width, int @height, int @channels)
     {
         int result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int, int, int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 1);
+        var callback = (delegate* unmanaged[Cdecl]<int, int, int, int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 2);
         NativeBindingRuntime.Check(callback(0, @width, @height, @channels, &result));
         return NativeBindingRuntime.Wrap<global::Orbeden.Texture2D>(result);
     }
     public static global::Orbeden.Texture2D? @CreateRenderTarget(int @width, int @height)
     {
         int result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int, int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 2);
+        var callback = (delegate* unmanaged[Cdecl]<int, int, int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 3);
         NativeBindingRuntime.Check(callback(0, @width, @height, &result));
         return NativeBindingRuntime.Wrap<global::Orbeden.Texture2D>(result);
     }
     public global::Orbeden.TextureAlphaMode @GetAlphaMode()
     {
         uint result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, uint*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 3, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, uint*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 4, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (global::Orbeden.TextureAlphaMode)result;
     }
     public static int @GetMaximumSize()
     {
         int result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 4);
+        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 5);
         NativeBindingRuntime.Check(callback(0, &result));
         return (int)result;
     }
     public ulong @GetRevision()
     {
         ulong result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, ulong*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 5, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, ulong*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 6, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (ulong)result;
     }
     public bool @IsDirty()
     {
         byte result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 6, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 7, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return result != 0;
     }
     public bool @IsRenderTarget()
     {
         byte result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 7, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 8, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return result != 0;
     }
     public void @MarkDirty()
     {
-        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 8, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 9, this);
         NativeBindingRuntime.Check(callback(InstanceId));
     }
     public bool @ResizeRenderTarget(int @width, int @height)
     {
         byte result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 9, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 10, this);
         NativeBindingRuntime.Check(callback(InstanceId, @width, @height, &result));
         return result != 0;
     }
@@ -3990,42 +3997,34 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         fixed (byte* pointer_pixels = @pixels)
         {
         byte result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int, int, int, int, byte*, int, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 10, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int, int, int, int, byte*, int, int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 11, this);
         NativeBindingRuntime.Check(callback(InstanceId, @x, @y, @width, @height, pointer_pixels, @pixels.Length, @rowStride, &result));
         return result != 0;
         }
+    }
+    public bool @Upload()
+    {
+        byte result = default;
+        var callback = (delegate* unmanaged[Cdecl]<int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 12, this);
+        NativeBindingRuntime.Check(callback(InstanceId, &result));
+        return result != 0;
     }
     public global::Orbeden.TextureAlphaMode @alphaMode
     {
         get
         {
         uint result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, uint*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 11, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, uint*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 13, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (global::Orbeden.TextureAlphaMode)result;
         }
         set
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, uint, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 12, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, uint, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 14, this);
         NativeBindingRuntime.Check(callback(InstanceId, (uint)@value));
         }
     }
     public int @anisotropy
-    {
-        get
-        {
-        int result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 13, this);
-        NativeBindingRuntime.Check(callback(InstanceId, &result));
-        return (int)result;
-        }
-        set
-        {
-        var callback = (delegate* unmanaged[Cdecl]<int, int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 14, this);
-        NativeBindingRuntime.Check(callback(InstanceId, @value));
-        }
-    }
-    public int @channels
     {
         get
         {
@@ -4040,18 +4039,33 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         NativeBindingRuntime.Check(callback(InstanceId, @value));
         }
     }
+    public int @channels
+    {
+        get
+        {
+        int result = default;
+        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 17, this);
+        NativeBindingRuntime.Check(callback(InstanceId, &result));
+        return (int)result;
+        }
+        set
+        {
+        var callback = (delegate* unmanaged[Cdecl]<int, int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 18, this);
+        NativeBindingRuntime.Check(callback(InstanceId, @value));
+        }
+    }
     public global::Orbeden.TextureColorSpace @colorSpace
     {
         get
         {
         uint result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, uint*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 17, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, uint*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 19, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (global::Orbeden.TextureColorSpace)result;
         }
         set
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, uint, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 18, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, uint, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 20, this);
         NativeBindingRuntime.Check(callback(InstanceId, (uint)@value));
         }
     }
@@ -4060,13 +4074,13 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         get
         {
         int result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 19, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 21, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (int)result;
         }
         set
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 20, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 22, this);
         NativeBindingRuntime.Check(callback(InstanceId, @value));
         }
     }
@@ -4075,13 +4089,13 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         get
         {
         byte result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 21, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, byte*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 23, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return result != 0;
         }
         set
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, byte, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 22, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, byte, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 24, this);
         NativeBindingRuntime.Check(callback(InstanceId, (byte)(@value ? 1 : 0)));
         }
     }
@@ -4090,13 +4104,13 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         get
         {
         int result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 23, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 25, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (int)result;
         }
         set
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 24, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 26, this);
         NativeBindingRuntime.Check(callback(InstanceId, @value));
         }
     }
@@ -4105,7 +4119,7 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         get
         {
         NativeBindingBuffer result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingBuffer*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 25, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingBuffer*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 27, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         try
         {
@@ -4121,7 +4135,7 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         byte[] bytes_value = writer_value.ToArray();
         fixed (byte* pointer_value = bytes_value)
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingSlice, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 26, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingSlice, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 28, this);
         NativeBindingRuntime.Check(callback(InstanceId, new NativeBindingSlice(pointer_value, bytes_value.Length)));
         }
         }
@@ -4131,7 +4145,7 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         get
         {
         NativeBindingBuffer result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingBuffer*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 27, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingBuffer*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 29, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         try
         {
@@ -4147,7 +4161,7 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         byte[] bytes_value = writer_value.ToArray();
         fixed (byte* pointer_value = bytes_value)
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingSlice, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 28, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, NativeBindingSlice, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 30, this);
         NativeBindingRuntime.Check(callback(InstanceId, new NativeBindingSlice(pointer_value, bytes_value.Length)));
         }
         }
@@ -4157,13 +4171,13 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         get
         {
         ulong result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, ulong*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 29, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, ulong*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 31, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (ulong)result;
         }
         set
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, ulong, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 30, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, ulong, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 32, this);
         NativeBindingRuntime.Check(callback(InstanceId, @value));
         }
     }
@@ -4172,13 +4186,13 @@ public unsafe partial class Texture2D : global::Orbeden.Object
         get
         {
         int result = default;
-        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 31, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int*, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 33, this);
         NativeBindingRuntime.Check(callback(InstanceId, &result));
         return (int)result;
         }
         set
         {
-        var callback = (delegate* unmanaged[Cdecl]<int, int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 32, this);
+        var callback = (delegate* unmanaged[Cdecl]<int, int, NativeBindingStatus>)NativeBindingRuntime.GetFunction(typeof(global::Orbeden.Texture2D), 34, this);
         NativeBindingRuntime.Check(callback(InstanceId, @value));
         }
     }

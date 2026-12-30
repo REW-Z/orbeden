@@ -741,6 +741,8 @@ GpuRenderTargetID GpuResourceManager::GetTextureRenderTarget(Texture2D* texture)
     desc.width = texture->width;
     desc.height = texture->height;
     desc.colorOnly = true;
+    desc.colorMipmaps = texture->generateMipmaps;
+    desc.linearColorFilter = texture->generateMipmaps;
     desc.format = GpuRenderTargetFormat::RGBA8;
     GpuRenderTargetID target = backend->CreateRenderTarget(desc);
     if (!target.IsValid())

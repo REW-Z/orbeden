@@ -41419,6 +41419,46 @@
               "DefaultValue": ""
             }
           ]
+        },
+        {
+          "Name": "Blit",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "material",
+              "Type": "const GpuMaterial\u0026",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "width",
+              "Type": "int32",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "height",
+              "Type": "int32",
+              "DefaultValue": ""
+            }
+          ]
         }
       ],
       "EnumValues": []
@@ -61187,6 +61227,36 @@
           ]
         },
         {
+          "Name": "Blit",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "destination",
+              "Type": "Texture2D*",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "material",
+              "Type": "Material*",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
           "Name": "GetRenderTargetDepthTexture",
           "Type": "GpuDepthTextureID",
           "Access": "public",
@@ -76720,6 +76790,50 @@
             {
               "Name": "rowStride",
               "Type": "int32",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "Upload",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "Blit",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "material",
+              "Type": "Material*",
               "DefaultValue": ""
             }
           ]

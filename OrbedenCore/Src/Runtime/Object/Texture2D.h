@@ -6,6 +6,7 @@
 #include <string>
 
 class GpuResourceManager;
+class Material;
 
 //纹理数据的颜色语义。颜色贴图（albedo、自发光、天空盒）的像素是 sRGB 编码，
 //采样时需要解码到线性；数据贴图（法线、粗糙度、遮罩、高度）本身就是线性数据，
@@ -97,6 +98,12 @@ public:
     //越界或不完整的输入直接拒绝，不做部分写入。
     ORBEDEN_BIND_BUFFER(pixels, byteCount)
     bool UpdateRegion(int32 x, int32 y, int32 width, int32 height, const uint8* pixels, int32 byteCount, int32 rowStride);
+
+    /// <summary>在主线程提交像素上传，成功后可供后续绘制采样。</summary>
+    bool Upload();
+
+    /// <summary>在主线程用单遍全屏材质写入渲染目标并按设置生成多级纹理。</summary>
+    bool Blit(Material* material);
 
     //调整渲染目标的尺寸；非渲染目标拒绝。尺寸变化后内容未定义。
     bool ResizeRenderTarget(int32 width, int32 height);

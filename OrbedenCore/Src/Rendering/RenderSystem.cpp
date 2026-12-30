@@ -7,6 +7,7 @@
 #include "ResourceManager/ResourceManager.h"
 #include "Runtime/DisplaySettings.h"
 #include "Runtime/Object/Camera.h"
+#include "Runtime/Object/Texture2D.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1130,6 +1131,43 @@ GpuTextureID RenderSystem::GetTextureId(Texture2D* texture)
 {
     if (!initialized || !texture) return GpuTextureID();
     return gpuResourceManager.GetTexture(texture);
+}
+
+//准备离屏绘制依赖并记录颜色和多级纹理命令
+bool RenderSystem::Blit(Texture2D* destination, Material* material)
+{
+    if (!initialized || readingDrawSubmissions || !destination || !destination->IsRenderTarget() || !material)
+    {
+        return false;
+    }
+    PROFILE("Render/Resources/Blit");
+    const GpuMaterial* gpu = gpuResourceManager.GetMaterial(material);
+    if (!gpu || !gpu->shader || gpu->shader->passes.size() != 1)
+    {
+        return false;
+    }
+
+    //检查采样纹理和颜色附件
+    const GpuShaderPass& pass = gpu->shader->passes.front();
+    const auto& bindings = gpu->shader->programBindings.at(pass.shaderProgram.id);
+    for (uint32 index : bindings.textureBindingIndices)
+    {
+        const auto& binding = gpu->textureBindings[index];
+        if (!binding.hasTexture || binding.sourceTexture == destination)
+        {
+            return false;
+        }
+    }
+    GpuRenderTargetID target = gpuResourceManager.GetTextureRenderTarget(destination);
+    if (!target.IsValid() || !outputPass.Blit(*gpu, target, destination->width, destination->height))
+    {
+        return false;
+    }
+    if (destination->generateMipmaps)
+    {
+        backend->GenerateRenderTargetMipmaps(target);
+    }
+    return true;
 }
 
 /// <summary>获取离屏目标的深度纹理。</summary>

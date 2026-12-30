@@ -2196,6 +2196,26 @@
       "Doc": "CPU\u7EB9\u7406\u6570\u636E\uFF0C\u4E0D\u7ED1\u5B9A\u5177\u4F53\u6E32\u67D3API",
       "Members": [
         {
+          "Name": "Blit",
+          "Doc": "\u5728\u4E3B\u7EBF\u7A0B\u7528\u5355\u904D\u5168\u5C4F\u6750\u8D28\u5199\u5165\u6E32\u67D3\u76EE\u6807\u5E76\u6309\u8BBE\u7F6E\u751F\u6210\u591A\u7EA7\u7EB9\u7406\u3002",
+          "IsMethod": true,
+          "IsStatic": false,
+          "Property": "",
+          "Type": "bool",
+          "Serialize": false,
+          "Changed": "",
+          "Parameters": [
+            {
+              "Name": "material",
+              "Type": "Material*",
+              "Default": ""
+            }
+          ],
+          "Arities": [
+            1
+          ]
+        },
+        {
           "Name": "ClearDirty",
           "Doc": "\u6E05\u9664 GPU \u5237\u65B0\u6807\u8BB0",
           "IsMethod": true,
@@ -2421,6 +2441,20 @@
           ],
           "Arities": [
             7
+          ]
+        },
+        {
+          "Name": "Upload",
+          "Doc": "\u5728\u4E3B\u7EBF\u7A0B\u63D0\u4EA4\u50CF\u7D20\u4E0A\u4F20\uFF0C\u6210\u529F\u540E\u53EF\u4F9B\u540E\u7EED\u7ED8\u5236\u91C7\u6837\u3002",
+          "IsMethod": true,
+          "IsStatic": false,
+          "Property": "",
+          "Type": "bool",
+          "Serialize": false,
+          "Changed": "",
+          "Parameters": [],
+          "Arities": [
+            0
           ]
         },
         {

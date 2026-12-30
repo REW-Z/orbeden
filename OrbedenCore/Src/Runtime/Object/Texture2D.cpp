@@ -5,6 +5,7 @@
 
 #include "Log/Log.h"
 #include "Rendering/Backend/RenderBackend.h"
+#include "Rendering/RenderSystem.h"
 
 OBJECT_TYPE_IMPLEMENT(Texture2D, Object)
 
@@ -153,6 +154,20 @@ bool Texture2D::UpdateRegion(int32 x, int32 y, int32 regionWidth, int32 regionHe
     //CPU 与 GPU 脏区域同步推进：局部写只上传这一块。
     MarkRegionDirty(x, y, regionWidth, regionHeight);
     return true;
+}
+
+//提交动态纹理或资源纹理的采样数据
+bool Texture2D::Upload()
+{
+    RenderSystem* renderer = RenderSystem::Current();
+    return !renderTarget && renderer && renderer->GetTextureId(this).IsValid();
+}
+
+//绘制一次离屏材质
+bool Texture2D::Blit(Material* material)
+{
+    RenderSystem* renderer = RenderSystem::Current();
+    return renderTarget && renderer && renderer->Blit(this, material);
 }
 
 //调整渲染目标的尺寸

@@ -1,6 +1,7 @@
 #include "Rendering/OutputPass.h"
 
 #include "Log/Log.h"
+#include "Rendering/GpuResourceManager.h"
 
 namespace
 {
@@ -114,6 +115,39 @@ bool OutputPass::EnsureResources()
         warned = true;
     }
     return ready;
+}
+
+//按原始线性值写入整个颜色附件
+bool OutputPass::Blit(const GpuMaterial& material, GpuRenderTargetID target, int32 width, int32 height)
+{
+    if (!backend || !quad.EnsureReady())
+    {
+        return false;
+    }
+
+    //绑定全屏材质和采样纹理
+    RenderPassDesc pass;
+    pass.renderTarget = target;
+    pass.width = width;
+    pass.height = height;
+    pass.clearMode = ClearMode::None;
+    backend->BeginPass(pass);
+    auto& state = backend->GetPipelineState();
+    state.depthTest = false;
+    state.depthWrite = false;
+    state.blend = false;
+    state.cull = CullMode::None;
+    const auto shader = material.shader->passes.front().shaderProgram;
+    backend->BindShaderProgram(shader);
+    material.BindProperties(*backend, material.shader->programBindings.at(shader.id));
+
+    //提交四边形并结束离屏绘制
+    backend->BindVertexInput(quad.GetVertexInput());
+    backend->DrawIndexed(0, 6);
+    backend->BindVertexInput({});
+    backend->BindShaderProgram({});
+    backend->EndPass();
+    return true;
 }
 
 //按参数输出一次；失败时返回 false，由调用方决定是否跳过

@@ -14456,8 +14456,88 @@ public:
         catch (...) { return ScriptInterop::InteropStatus::InvocationFailed; }
     }
 
+    //调用 Texture2D.Upload 方法
+    static Reflection::Value Invoke_Texture2D_Upload_4(Object* object, std::span<const Reflection::Value> args, bool& success)
+    {
+        success = false;
+        Texture2D* instance = static_cast<Texture2D*>(object);
+        if (!instance || args.size() != 0) return Reflection::Value();
+
+        auto result = instance->Upload();
+        success = true;
+        return Reflection::ToValue(result);
+    }
+
+    //直接调用 Texture2D.Upload 的 ABI 入口
+    static ScriptInterop::InteropStatus InvokeAbi_Texture2D_Upload_4(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
+    {
+        Texture2D* instance = static_cast<Texture2D*>(object);
+        return ScriptInterop::WriteResult(instance->Upload(), Reflection::ValueKind::Bool, output, stringStorage);
+    }
+
+    //封送并调用 Texture2D.Upload
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_Texture2D_Upload_4(Object* object, void* output)
+    {
+        try
+        {
+            Texture2D* instance = static_cast<Texture2D*>(object);
+            ScriptInterop::WriteDirectValue(instance->Upload(), output);
+            return ScriptInterop::InteropStatus::Ok;
+        }
+        catch (...) { return ScriptInterop::InteropStatus::InvocationFailed; }
+    }
+
+    //调用 Texture2D.Blit 方法
+    static Reflection::Value Invoke_Texture2D_Blit_5(Object* object, std::span<const Reflection::Value> args, bool& success)
+    {
+        success = false;
+        Texture2D* instance = static_cast<Texture2D*>(object);
+        if (!instance || args.size() != 1) return Reflection::Value();
+
+        Material* arg0{};
+        if (!Reflection::SetFromValue(arg0, args[0])) return Reflection::Value();
+        auto result = instance->Blit(arg0);
+        success = true;
+        return Reflection::ToValue(result);
+    }
+
+    //直接调用 Texture2D.Blit 的 ABI 入口
+    static ScriptInterop::InteropStatus InvokeAbi_Texture2D_Blit_5(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
+    {
+        Texture2D* instance = static_cast<Texture2D*>(object);
+        Material* arg0{};
+        if (!ScriptInterop::ReadArgument(args[0], arg0)) return ScriptInterop::InteropStatus::UnsupportedType;
+        return ScriptInterop::WriteResult(instance->Blit(arg0), Reflection::ValueKind::Bool, output, stringStorage);
+    }
+
+    //按原生 ABI 直接传值调用 Texture2D.Blit
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeValue_Texture2D_Blit_5(Object* object, Material* value0, void* output)
+    {
+        try
+        {
+            auto* instance = static_cast<Texture2D*>(object);
+            ScriptInterop::WriteDirectValue(instance->Blit(value0), output);
+            return ScriptInterop::InteropStatus::Ok;
+        }
+        catch (...) { return ScriptInterop::InteropStatus::InvocationFailed; }
+    }
+
+    //封送并调用 Texture2D.Blit
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_Texture2D_Blit_5(Object* object, const void* input0, void* output)
+    {
+        try
+        {
+            Texture2D* instance = static_cast<Texture2D*>(object);
+            Material* arg0{};
+            if (!ScriptInterop::ReadDirectValue(input0, arg0)) return ScriptInterop::InteropStatus::InvalidArgument;
+            ScriptInterop::WriteDirectValue(instance->Blit(arg0), output);
+            return ScriptInterop::InteropStatus::Ok;
+        }
+        catch (...) { return ScriptInterop::InteropStatus::InvocationFailed; }
+    }
+
     //调用 Texture2D.ResizeRenderTarget 方法
-    static Reflection::Value Invoke_Texture2D_ResizeRenderTarget_4(Object* object, std::span<const Reflection::Value> args, bool& success)
+    static Reflection::Value Invoke_Texture2D_ResizeRenderTarget_6(Object* object, std::span<const Reflection::Value> args, bool& success)
     {
         success = false;
         Texture2D* instance = static_cast<Texture2D*>(object);
@@ -14473,7 +14553,7 @@ public:
     }
 
     //直接调用 Texture2D.ResizeRenderTarget 的 ABI 入口
-    static ScriptInterop::InteropStatus InvokeAbi_Texture2D_ResizeRenderTarget_4(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
+    static ScriptInterop::InteropStatus InvokeAbi_Texture2D_ResizeRenderTarget_6(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
     {
         Texture2D* instance = static_cast<Texture2D*>(object);
         int32 arg0{};
@@ -14484,7 +14564,7 @@ public:
     }
 
     //按原生 ABI 直接传值调用 Texture2D.ResizeRenderTarget
-    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeValue_Texture2D_ResizeRenderTarget_4(Object* object, int32 value0, int32 value1, void* output)
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeValue_Texture2D_ResizeRenderTarget_6(Object* object, int32 value0, int32 value1, void* output)
     {
         try
         {
@@ -14496,7 +14576,7 @@ public:
     }
 
     //封送并调用 Texture2D.ResizeRenderTarget
-    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_Texture2D_ResizeRenderTarget_4(Object* object, const void* input0, const void* input1, void* output)
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_Texture2D_ResizeRenderTarget_6(Object* object, const void* input0, const void* input1, void* output)
     {
         try
         {
@@ -14512,7 +14592,7 @@ public:
     }
 
     //调用 Texture2D.IsRenderTarget 方法
-    static Reflection::Value Invoke_Texture2D_IsRenderTarget_5(Object* object, std::span<const Reflection::Value> args, bool& success)
+    static Reflection::Value Invoke_Texture2D_IsRenderTarget_7(Object* object, std::span<const Reflection::Value> args, bool& success)
     {
         success = false;
         Texture2D* instance = static_cast<Texture2D*>(object);
@@ -14524,14 +14604,14 @@ public:
     }
 
     //直接调用 Texture2D.IsRenderTarget 的 ABI 入口
-    static ScriptInterop::InteropStatus InvokeAbi_Texture2D_IsRenderTarget_5(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
+    static ScriptInterop::InteropStatus InvokeAbi_Texture2D_IsRenderTarget_7(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
     {
         Texture2D* instance = static_cast<Texture2D*>(object);
         return ScriptInterop::WriteResult(instance->IsRenderTarget(), Reflection::ValueKind::Bool, output, stringStorage);
     }
 
     //封送并调用 Texture2D.IsRenderTarget
-    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_Texture2D_IsRenderTarget_5(Object* object, void* output)
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_Texture2D_IsRenderTarget_7(Object* object, void* output)
     {
         try
         {
@@ -14543,7 +14623,7 @@ public:
     }
 
     //调用 Texture2D.GetRevision 方法
-    static Reflection::Value Invoke_Texture2D_GetRevision_6(Object* object, std::span<const Reflection::Value> args, bool& success)
+    static Reflection::Value Invoke_Texture2D_GetRevision_8(Object* object, std::span<const Reflection::Value> args, bool& success)
     {
         success = false;
         Texture2D* instance = static_cast<Texture2D*>(object);
@@ -14555,14 +14635,14 @@ public:
     }
 
     //直接调用 Texture2D.GetRevision 的 ABI 入口
-    static ScriptInterop::InteropStatus InvokeAbi_Texture2D_GetRevision_6(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
+    static ScriptInterop::InteropStatus InvokeAbi_Texture2D_GetRevision_8(Object* object, const ScriptInterop::DynamicValueAbi* args, ScriptInterop::DynamicValueAbi* output, std::string& stringStorage)
     {
         Texture2D* instance = static_cast<Texture2D*>(object);
         return ScriptInterop::WriteResult(instance->GetRevision(), Reflection::ValueKind::UInt64, output, stringStorage);
     }
 
     //封送并调用 Texture2D.GetRevision
-    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_Texture2D_GetRevision_6(Object* object, void* output)
+    static ScriptInterop::InteropStatus ORBEDEN_NATIVE_CALL InvokeDirect_Texture2D_GetRevision_8(Object* object, void* output)
     {
         try
         {
@@ -17249,9 +17329,11 @@ namespace Reflection
                 MethodInfo("MarkDirty", "void", Reflection::ValueKind::Empty, List<ParameterInfo>(), ReflectionGeneratedAccess::Invoke_Texture2D_MarkDirty_1, ReflectionGeneratedAccess::InvokeAbi_Texture2D_MarkDirty_1, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_MarkDirty_1), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_MarkDirty_1)),
                 MethodInfo("ClearDirty", "void", Reflection::ValueKind::Empty, List<ParameterInfo>(), ReflectionGeneratedAccess::Invoke_Texture2D_ClearDirty_2, ReflectionGeneratedAccess::InvokeAbi_Texture2D_ClearDirty_2, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_ClearDirty_2), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_ClearDirty_2)),
                 MethodInfo("UpdateRegion", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>{ ParameterInfo("x", "int32", Reflection::ValueKind::Int32), ParameterInfo("y", "int32", Reflection::ValueKind::Int32), ParameterInfo("width", "int32", Reflection::ValueKind::Int32), ParameterInfo("height", "int32", Reflection::ValueKind::Int32), ParameterInfo("pixels", "uint8*", Reflection::ValueKind::Pointer), ParameterInfo("byteCount", "int32", Reflection::ValueKind::Int32), ParameterInfo("rowStride", "int32", Reflection::ValueKind::Int32) }, ReflectionGeneratedAccess::Invoke_Texture2D_UpdateRegion_3, ReflectionGeneratedAccess::InvokeAbi_Texture2D_UpdateRegion_3, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_UpdateRegion_3), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeValue_Texture2D_UpdateRegion_3)),
-                MethodInfo("ResizeRenderTarget", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>{ ParameterInfo("width", "int32", Reflection::ValueKind::Int32), ParameterInfo("height", "int32", Reflection::ValueKind::Int32) }, ReflectionGeneratedAccess::Invoke_Texture2D_ResizeRenderTarget_4, ReflectionGeneratedAccess::InvokeAbi_Texture2D_ResizeRenderTarget_4, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_ResizeRenderTarget_4), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeValue_Texture2D_ResizeRenderTarget_4)),
-                MethodInfo("IsRenderTarget", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>(), ReflectionGeneratedAccess::Invoke_Texture2D_IsRenderTarget_5, ReflectionGeneratedAccess::InvokeAbi_Texture2D_IsRenderTarget_5, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_IsRenderTarget_5), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_IsRenderTarget_5)),
-                MethodInfo("GetRevision", "uint64", Reflection::ValueKind::UInt64, List<ParameterInfo>(), ReflectionGeneratedAccess::Invoke_Texture2D_GetRevision_6, ReflectionGeneratedAccess::InvokeAbi_Texture2D_GetRevision_6, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_GetRevision_6), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_GetRevision_6)),
+                MethodInfo("Upload", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>(), ReflectionGeneratedAccess::Invoke_Texture2D_Upload_4, ReflectionGeneratedAccess::InvokeAbi_Texture2D_Upload_4, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_Upload_4), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_Upload_4)),
+                MethodInfo("Blit", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>{ ParameterInfo("material", "Material*", Reflection::ValueKind::Pointer) }, ReflectionGeneratedAccess::Invoke_Texture2D_Blit_5, ReflectionGeneratedAccess::InvokeAbi_Texture2D_Blit_5, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_Blit_5), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeValue_Texture2D_Blit_5)),
+                MethodInfo("ResizeRenderTarget", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>{ ParameterInfo("width", "int32", Reflection::ValueKind::Int32), ParameterInfo("height", "int32", Reflection::ValueKind::Int32) }, ReflectionGeneratedAccess::Invoke_Texture2D_ResizeRenderTarget_6, ReflectionGeneratedAccess::InvokeAbi_Texture2D_ResizeRenderTarget_6, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_ResizeRenderTarget_6), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeValue_Texture2D_ResizeRenderTarget_6)),
+                MethodInfo("IsRenderTarget", "bool", Reflection::ValueKind::Bool, List<ParameterInfo>(), ReflectionGeneratedAccess::Invoke_Texture2D_IsRenderTarget_7, ReflectionGeneratedAccess::InvokeAbi_Texture2D_IsRenderTarget_7, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_IsRenderTarget_7), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_IsRenderTarget_7)),
+                MethodInfo("GetRevision", "uint64", Reflection::ValueKind::UInt64, List<ParameterInfo>(), ReflectionGeneratedAccess::Invoke_Texture2D_GetRevision_8, ReflectionGeneratedAccess::InvokeAbi_Texture2D_GetRevision_8, reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_GetRevision_8), reinterpret_cast<void*>(&ReflectionGeneratedAccess::InvokeDirect_Texture2D_GetRevision_8)),
             });
 
         RegisterTypeFields(Transform::StaticType(),

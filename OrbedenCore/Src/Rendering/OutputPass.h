@@ -4,6 +4,8 @@
 #include "Rendering/Backend/RenderBackend.h"
 #include "Rendering/FullscreenQuad.h"
 
+struct GpuMaterial;
+
 //颜色输出转换：场景执行曝光与显示编码，Overlay 合成执行显示解码与纯编码。
 //UI 与场景着色器始终输出线性颜色。
 class OutputPass
@@ -56,4 +58,7 @@ public:
 
     //按参数输出一次；失败时返回 false，由调用方决定是否跳过
     bool Render(const Parameters& parameters);
+
+    //复用全屏四边形执行单遍离屏材质
+    bool Blit(const GpuMaterial& material, GpuRenderTargetID target, int32 width, int32 height);
 };

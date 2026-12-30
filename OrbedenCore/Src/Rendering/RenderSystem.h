@@ -268,6 +268,9 @@ public:
     //取一张引擎纹理的 GPU 句柄；编辑器把纹理画进面板时用。
     GpuTextureID GetTextureId(Texture2D* texture);
 
+    //在场景绘制前将材质输出到线性颜色附件
+    bool Blit(Texture2D* destination, Material* material);
+
     //获取离屏目标的深度纹理，供后处理共享同一份深度
     GpuDepthTextureID GetRenderTargetDepthTexture(RenderTargetID id) const;
 
