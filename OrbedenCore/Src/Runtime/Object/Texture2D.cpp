@@ -45,6 +45,7 @@ uint64 Texture2D::GetRevision() const
 //标记 GPU 纹理需要重新上传
 void Texture2D::MarkDirty()
 {
+    if (renderTarget) pixels.clear();
     gpuDirty = true;
     fullUpload = true;
     ++revision;
@@ -167,7 +168,48 @@ bool Texture2D::Upload()
 bool Texture2D::Blit(Material* material)
 {
     RenderSystem* renderer = RenderSystem::Current();
-    return renderTarget && renderer && renderer->Blit(this, material);
+    if (!renderTarget || !renderer || !renderer->Blit(this, material)) return false;
+    renderer->GetBackend().CancelColorReadback(gpuRenderTarget);
+    pixels.clear();
+    if (++revision == 0) revision = 1;
+    return true;
+}
+
+//保留原颜色附件，只刷新 CPU 像素和采样缓存版本
+bool Texture2D::Readback()
+{
+    RenderSystem* renderer = RenderSystem::Current();
+    if (!renderer || !renderTarget || IsDirty() || width <= 0 || height <= 0 || channels != 4) return false;
+    pixels.resize(static_cast<usize>(width) * height * 4);
+    if (!renderer->ReadColorPixels(this, pixels))
+    {
+        pixels.clear();
+        return false;
+    }
+    renderer->GetBackend().CancelColorReadback(gpuRenderTarget);
+    if (++revision == 0) revision = 1;
+    return true;
+}
+
+//按绘制顺序把传输排入当前帧，不等待队列空闲
+bool Texture2D::RequestReadback()
+{
+    auto* renderer = RenderSystem::Current();
+    if (!renderer || !renderTarget || IsDirty() || !gpuRenderTarget.IsValid() || width <= 0 || height <= 0 || channels != 4)
+    {
+        return false;
+    }
+    return renderer->GetBackend().RequestColorReadback(gpuRenderTarget, static_cast<usize>(width) * height * 4);
+}
+
+//仅在接收完整像素后推进内容版本
+int32 Texture2D::PollReadback()
+{
+    auto* renderer = RenderSystem::Current();
+    if (!renderer || !renderTarget || IsDirty() || !gpuRenderTarget.IsValid()) return -1;
+    int32 status = renderer->GetBackend().PollColorReadback(gpuRenderTarget, pixels);
+    if (status == 1 && ++revision == 0) revision = 1;
+    return status;
 }
 
 //调整渲染目标的尺寸

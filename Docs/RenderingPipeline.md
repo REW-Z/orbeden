@@ -324,7 +324,11 @@ bool submitted = World.DrawMeshInstanced(mesh, material, instances);
 
 ### 间接计算共享纹理
 
-`InstanceDrawList.ConfigureIndirect` 设置计算源码、帧头、绘制命令数、输出容量和默认组数。计算阶段保留一个 std430 存储块，Vulkan 绑定 31，OpenGL 绑定 1。脚本可用 `SetComputeTexture(slot, texture)` 绑定普通二维纹理。传入与材质相同的 `Texture2D` 会复用 GPU 图像、采样器和内容更新。显式声明 `layout(binding=0)` 至 `layout(binding=15)` 的独立 `sampler2D`，每个活动槽均需绑定。渲染目标、纹理数组、立方体和存储图像不在该接口的范围内。
+`Texture2D.Blit(material)` 绘制到线性 RGBA8 渲染目标。主线程可调用 `RequestReadback()` 排入同一帧的基级传输，每个目标只允许一个在途请求。在后续帧调用 `PollReadback()`，0 表示等待中，1 表示已刷新原生 `pixels` 和内容版本，−1 表示没有有效请求或传输失败。重新绘制、改变尺寸和销毁目标都会让原请求失效。调用同步接口 `Readback()` 会等待 GPU，成功时替代在途结果。托管 `pixels` getter 每次返回数组快照。读取基级不改变 GPU 纹理句柄，后续采样无需重新上传。
+
+OpenGL 复用像素打包缓冲，使用 `glFenceSync` 与零超时检查，在信号到达后映射读取。Vulkan 将图像复制命令和主机读取屏障录入当前帧，随 `Present` 提交，按提交序号和帧栅栏检查完成。异步路径不主动排空队列。Vulkan 优先选取主机可见、一致且带 CPU 缓存的暂存内存，设备不提供时保留可见性和一致性。后端按容量复用已完成的缓冲，取消的传输不会把结果写入新纹理，关闭后端时释放池中资源。
+
+`InstanceDrawList.ConfigureIndirect` 设置计算源码、帧头、绘制命令数、输出容量和默认组数。计算阶段保留一个 std430 存储块，Vulkan 绑定 31，OpenGL 绑定 1。脚本可用 `SetComputeTexture(slot, texture)` 只读采样普通二维纹理和已结束绘制的二维渲染目标颜色纹理。先完成 `Texture2D.Blit`，再提交计算，采样期间不得同时写入同一附件。传入与材质相同的 `Texture2D` 会复用 GPU 图像、采样器和内容更新。显式声明 `layout(binding=0)` 至 `layout(binding=15)` 的独立 `sampler2D`，每个活动槽均需绑定。纹理数组、立方体和存储图像不在该接口的范围内。
 
 一组纹理直接调用 `SubmitIndirect` 即可按配置的三维组数执行。不同数据集按以下顺序使用同一帧头和输出缓冲。
 

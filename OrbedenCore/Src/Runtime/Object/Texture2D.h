@@ -105,6 +105,15 @@ public:
     /// <summary>在主线程用单遍全屏材质写入渲染目标并按设置生成多级纹理。</summary>
     bool Blit(Material* material);
 
+    /// <summary>在主线程同步回读已绘制渲染目标的 RGBA8 基级到 pixels。重绘或调整尺寸后须重新读取。</summary>
+    bool Readback();
+
+    /// <summary>主线程登记基级像素回读。每张渲染目标最多一个请求，重绘、改尺寸或释放会使请求失效。</summary>
+    bool RequestReadback();
+
+    /// <summary>主线程非阻塞检查回读。1 表示已写入 pixels，0 表示尚未完成，-1 表示请求无效或失败。</summary>
+    int32 PollReadback();
+
     //调整渲染目标的尺寸；非渲染目标拒绝。尺寸变化后内容未定义。
     bool ResizeRenderTarget(int32 width, int32 height);
 

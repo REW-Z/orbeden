@@ -1170,6 +1170,15 @@ bool RenderSystem::Blit(Texture2D* destination, Material* material)
     return true;
 }
 
+//同步读取已完成的离屏颜色附件
+bool RenderSystem::ReadColorPixels(Texture2D* texture, std::span<uint8> pixels)
+{
+    if (!initialized || readingDrawSubmissions || !texture || !texture->IsRenderTarget() || texture->IsDirty()) return false;
+    PROFILE("Render/Resources/ReadColorPixels");
+    auto target = gpuResourceManager.GetTextureRenderTarget(texture);
+    return target.IsValid() && backend->ReadColorPixels(target, pixels);
+}
+
 /// <summary>获取离屏目标的深度纹理。</summary>
 GpuDepthTextureID RenderSystem::GetRenderTargetDepthTexture(RenderTargetID id) const
 {

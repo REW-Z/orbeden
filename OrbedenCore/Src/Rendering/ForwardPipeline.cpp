@@ -958,7 +958,7 @@ void ForwardPipeline::ExecuteDirectDraw(const InstanceSubmission& submission, co
             {
                 if (!(range.textureMask & (1u << slot))) continue;
                 Texture2D* texture = range.textures[slot].Get();
-                if (!texture || texture->IsRenderTarget() || !(gpu.textures[slot] = gpuResourceManager.GetTexture(texture)).IsValid())
+                if (!texture || !(gpu.textures[slot] = gpuResourceManager.GetTexture(texture)).IsValid())
                 {
                     ++batchStats.invalidResources;
                     return;

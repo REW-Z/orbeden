@@ -65,6 +65,16 @@ struct VulkanRenderBackend::State
         uint64 uploadSerial = 0;
         uint64 cacheSerial = 0;
     };
+    //每个传输持有独立的映射缓冲，完成后按容量复用
+    struct Readback
+    {
+        Buffer buffer;
+        uint32 target = 0;
+        uint32 frame = 0;
+        uint64 serial = 0;
+        usize bytes = 0;
+    };
+    List<Readback> readbacks;
     struct VertexInput
     {
         GpuVertexInputDesc desc;
@@ -301,8 +311,17 @@ struct VulkanRenderBackend::State
     }
 
     //选择满足用途的内存类型
-    uint32 FindMemory(uint32 mask, VkMemoryPropertyFlags flags)
+    uint32 FindMemory(uint32 mask, VkMemoryPropertyFlags flags, VkMemoryPropertyFlags preferred = 0)
     {
+        //优先选取适合 CPU 连续读取的缓存内存，设备未提供时保留原有一致性要求
+        if (preferred)
+        {
+            for (uint32 index = 0; index < memoryProperties.memoryTypeCount; ++index)
+            {
+                auto available = memoryProperties.memoryTypes[index].propertyFlags;
+                if ((mask & (1u << index)) && (available & (flags | preferred)) == (flags | preferred)) return index;
+            }
+        }
         for (uint32 index = 0; index < memoryProperties.memoryTypeCount; ++index)
             if ((mask & (1u << index)) && (memoryProperties.memoryTypes[index].propertyFlags & flags) == flags) return index;
         throw std::runtime_error("Vulkan memory type is unavailable.");
@@ -346,7 +365,10 @@ struct VulkanRenderBackend::State
         result.memoryBytes = requirements.size;
         VkMemoryAllocateInfo allocation = { VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO };
         allocation.allocationSize = requirements.size;
-        allocation.memoryTypeIndex = FindMemory(requirements.memoryTypeBits, host ? VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        const VkMemoryPropertyFlags required = host ? VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+                                                    : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
+        allocation.memoryTypeIndex = FindMemory(requirements.memoryTypeBits, required,
+            host && usage == VK_BUFFER_USAGE_TRANSFER_DST_BIT ? VK_MEMORY_PROPERTY_HOST_CACHED_BIT : 0);
         Check(vkAllocateMemory(device, &allocation, nullptr, &result.memory), "vkAllocateMemory(buffer)");
         Check(vkBindBufferMemory(device, result.handle, result.memory, 0), "vkBindBufferMemory");
         if (host) Check(vkMapMemory(device, result.memory, 0, size, 0, reinterpret_cast<void**>(&result.mapped)), "vkMapMemory");
@@ -805,6 +827,69 @@ struct VulkanRenderBackend::State
         return true;
     }
 
+    //仅查询已提交的帧。循环复用的栅栏用提交序号区分代次
+    bool ReadbackReady(const Readback& slot)
+    {
+        if (slot.serial <= completedSerial) return true;
+        if (slot.serial > submittedSerial) return false;
+        const Frame& frame = frames[slot.frame];
+        if (frame.serial != slot.serial) return false;
+        VkResult result = vkGetFenceStatus(device, frame.fence);
+        if (result == VK_NOT_READY) return false;
+        Check(result, "vkGetFenceStatus(readback)");
+        completedSerial = std::max(completedSerial, slot.serial);
+        return true;
+    }
+
+    //已取消但仍在传输的缓冲要等原帧完成后再用
+    Readback& AcquireReadback(usize size)
+    {
+        Readback* available = nullptr;
+        for (auto& slot : readbacks)
+        {
+            if (slot.target || !ReadbackReady(slot)) continue;
+            available = &slot;
+            if (slot.buffer.capacity >= size) break;
+        }
+        auto& slot = available ? *available : readbacks.emplace_back();
+        if (slot.buffer.capacity < size)
+        {
+            auto replacement = AllocateBuffer(size, VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
+            DestroyBuffer(std::move(slot.buffer));
+            slot.buffer = std::move(replacement);
+        }
+        slot.bytes = size;
+        return slot;
+    }
+
+    //把基级图像复制到暂存缓冲并建立传输写到主机读的依赖
+    void RecordReadback(Image& image, const VkBufferImageCopy& copy, Readback& slot)
+    {
+        PauseRendering();
+        auto& readback = slot.buffer;
+        UseImage(image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
+        vkCmdCopyImageToBuffer(RecordCommands(), image.handle, image.layout, readback.handle, 1, &copy);
+        VkBufferMemoryBarrier2 barrier = { VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2 };
+        barrier.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT; barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
+        barrier.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT; barrier.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
+        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+        barrier.buffer = readback.handle; barrier.size = slot.bytes;
+        VkDependencyInfo dependency = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; dependency.bufferMemoryBarrierCount = 1; dependency.pBufferMemoryBarriers = &barrier;
+        vkCmdPipelineBarrier2(RecordCommands(), &dependency);
+        slot.frame = frameIndex;
+        slot.serial = submittedSerial + 1;
+    }
+
+    //保留同步读取入口，与异步传输共用暂存缓冲
+    void ReadImage(Image& image, const VkBufferImageCopy& copy, void* result, usize size)
+    {
+        auto& slot = AcquireReadback(size);
+        RecordReadback(image, copy, slot);
+        Flush();
+        std::memcpy(result, slot.buffer.mapped, size);
+        slot.serial = 0;
+    }
+
     //提交当前命令片段并继续录制
     void Flush()
     {
@@ -1079,6 +1164,7 @@ void VulkanRenderBackend::Shutdown()
             if (frame.fence) vkDestroyFence(s.device, frame.fence, nullptr);
             if (frame.timestamps) vkDestroyQueryPool(s.device, frame.timestamps, nullptr);
         }
+        for (auto& slot : s.readbacks) s.DestroyBuffer(std::move(slot.buffer));
         for (auto& buffer : s.bufferCache) s.DestroyBuffer(std::move(buffer));
         for (auto& image : s.imageCache) s.DestroyImage(image);
         for (auto& [id, program] : s.programs) { s.DestroyProgram(std::move(program)); ReleaseShaderParameters({ id }); }
@@ -1721,6 +1807,7 @@ void VulkanRenderBackend::DeleteRenderTarget(GpuRenderTargetID id)
     auto& s = *state; auto found = s.targets.find(id.id);
     if (found == s.targets.end()) return;
     if (s.passActive && s.pass.renderTarget.id == id.id) EndPass();
+    CancelColorReadback(id);
     uint32 color = found->second.color; s.targets.erase(found); if (color) DeleteTexture({ color });
 }
 
@@ -2350,21 +2437,81 @@ bool VulkanRenderBackend::ReadDepthPixel(GpuRenderTargetID target, int32 x, int3
     auto& s = *state; BeginFrame();
     auto [color, image] = s.GetAttachments(target);
     if (!image || x < 0 || y < 0 || static_cast<uint32>(x) >= image->width || static_cast<uint32>(y) >= image->height || !image->initialized) return false;
-    auto readback = s.AllocateBuffer(sizeof(float32), VK_BUFFER_USAGE_TRANSFER_DST_BIT, true);
-    s.UseImage(*image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_PIPELINE_STAGE_2_TRANSFER_BIT, VK_ACCESS_2_TRANSFER_READ_BIT);
-    VkBufferImageCopy copy = {}; copy.imageSubresource = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1 }; copy.imageExtent = { 1, 1, 1 };
+    VkBufferImageCopy copy = {};
+    copy.imageSubresource = { VK_IMAGE_ASPECT_DEPTH_BIT, 0, 0, 1 };
+    copy.imageExtent = { 1, 1, 1 };
     copy.imageOffset = { x, target.IsValid() ? y : static_cast<int32>(image->height) - y - 1, 0 };
-    vkCmdCopyImageToBuffer(s.RecordCommands(), image->handle, image->layout, readback.handle, 1, &copy);
-    VkBufferMemoryBarrier2 barrier = { VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2 };
-    barrier.srcStageMask = VK_PIPELINE_STAGE_2_TRANSFER_BIT; barrier.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT;
-    barrier.dstStageMask = VK_PIPELINE_STAGE_2_HOST_BIT; barrier.dstAccessMask = VK_ACCESS_2_HOST_READ_BIT;
-    barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-    barrier.buffer = readback.handle; barrier.size = sizeof(float32);
-    VkDependencyInfo dependency = { VK_STRUCTURE_TYPE_DEPENDENCY_INFO }; dependency.bufferMemoryBarrierCount = 1; dependency.pBufferMemoryBarriers = &barrier;
-    vkCmdPipelineBarrier2(s.RecordCommands(), &dependency);
-    s.Flush();
-    std::memcpy(&depth, readback.mapped, sizeof(depth)); s.DestroyBuffer(readback);
+    s.ReadImage(*image, copy, &depth, sizeof(depth));
     return true;
+}
+
+//回读线性颜色纹理的第零级，沿用离屏目标的行序
+bool VulkanRenderBackend::ReadColorPixels(GpuRenderTargetID target, std::span<uint8> pixels)
+{
+    if (!target.IsValid()) return false;
+    BeginFrame();
+    auto& s = *state;
+    auto* image = s.GetAttachments(target).first;
+    if (!image || !image->initialized || image->format != VK_FORMAT_R8G8B8A8_UNORM
+        || pixels.size() != static_cast<usize>(image->width) * image->height * 4) return false;
+
+    VkBufferImageCopy copy = {};
+    copy.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    copy.imageExtent = { image->width, image->height, 1 };
+    s.ReadImage(*image, copy, pixels.data(), pixels.size());
+    return true;
+}
+
+//传输跟随本帧正常提交，沿用已有的帧栅栏
+bool VulkanRenderBackend::RequestColorReadback(GpuRenderTargetID target, usize bytes)
+{
+    if (!target.IsValid()) return false;
+    auto& s = *state;
+    auto* image = s.GetAttachments(target).first;
+    if (!image || !image->initialized || image->format != VK_FORMAT_R8G8B8A8_UNORM
+        || bytes != static_cast<usize>(image->width) * image->height * 4) return false;
+    for (const auto& slot : s.readbacks)
+    {
+        if (slot.target == target.id) return false;
+    }
+
+    BeginFrame();
+    VkBufferImageCopy copy = {};
+    copy.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    copy.imageExtent = { image->width, image->height, 1 };
+    auto& slot = s.AcquireReadback(bytes);
+    s.RecordReadback(*image, copy, slot);
+    slot.target = target.id;
+    return true;
+}
+
+//GPU 完成后才分配 CPU 像素并复制映射内存
+int32 VulkanRenderBackend::PollColorReadback(GpuRenderTargetID target, List<uint8>& pixels)
+{
+    if (!target.IsValid()) return -1;
+    for (auto& slot : state->readbacks)
+    {
+        if (slot.target != target.id) continue;
+        if (!state->ReadbackReady(slot)) return 0;
+        //直接用映射内容初始化数组，省去整图清零
+        pixels.assign(slot.buffer.mapped, slot.buffer.mapped + slot.bytes);
+        slot.target = 0;
+        return 1;
+    }
+    return -1;
+}
+
+//撤销请求但保留提交序号，传输期间不重用缓冲
+void VulkanRenderBackend::CancelColorReadback(GpuRenderTargetID target)
+{
+    for (auto& slot : state->readbacks)
+    {
+        if (slot.target == target.id)
+        {
+            slot.target = 0;
+            return;
+        }
+    }
 }
 
 //按设备描述符范围和着色器布局计算实例容量

@@ -271,6 +271,9 @@ public:
     //在场景绘制前将材质输出到线性颜色附件
     bool Blit(Texture2D* destination, Material* material);
 
+    //同步读取已完成的离屏颜色附件
+    bool ReadColorPixels(Texture2D* texture, std::span<uint8> pixels);
+
     //获取离屏目标的深度纹理，供后处理共享同一份深度
     GpuDepthTextureID GetRenderTargetDepthTexture(RenderTargetID id) const;
 

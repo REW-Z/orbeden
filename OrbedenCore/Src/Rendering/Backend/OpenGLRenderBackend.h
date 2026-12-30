@@ -48,6 +48,19 @@ private:
         std::unordered_map<int32, UniformState> locations;
     };
 
+    struct Readback
+    {
+        uint32 target = 0;
+        uint32 buffer = 0;
+        usize capacity = 0;
+        usize bytes = 0;
+        void* fence = nullptr;
+    };
+    List<Readback> readbacks;
+
+    //保存并恢复像素打包状态，目标可以是主机内存或像素缓冲
+    bool PackColorPixels(GpuRenderTargetID target, usize bytes, uint32 buffer, void* destination);
+
     OpenGLContext context;
     uint32 storageInstanceCapacity = 0;
     int32 storageAlignment = 1;
@@ -131,6 +144,14 @@ public:
     bool UploadTextureRegion(GpuTextureID id, int32 x, int32 y, int32 width, int32 height,
         int32 channels, const uint8* pixels, int32 rowStride) override;
     bool ReadDepthPixel(GpuRenderTargetID target, int32 x, int32 y, float32& depth) override;
+    //读取线性 RGBA8 颜色附件的第零级
+    bool ReadColorPixels(GpuRenderTargetID target, std::span<uint8> pixels) override;
+    //登记颜色基级的异步传输，每个目标最多一个未完成请求
+    bool RequestColorReadback(GpuRenderTargetID target, usize bytes) override;
+    //完成时复制至目标数组，1 已完成、0 等待中、-1 请求无效
+    int32 PollColorReadback(GpuRenderTargetID target, List<uint8>& pixels) override;
+    //撤销接收方对暂存缓冲的占用
+    void CancelColorReadback(GpuRenderTargetID target) override;
     GpuDepthTextureID CreateDepthTexture(const GpuDepthTextureDesc& desc) override;
     void DeleteDepthTexture(GpuDepthTextureID id) override;
     GpuCubeTextureID CreateCubeTexture(const GpuCubeTextureDesc& desc) override;

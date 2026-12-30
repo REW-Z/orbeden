@@ -255,6 +255,13 @@ void OpenGLRenderBackend::Shutdown()
     }
     vertexArrays.clear(); vertexInputDescriptions.clear();
     SetSurface({});
+    //上下文仍有效时回收异步传输资源
+    for (auto& slot : readbacks)
+    {
+        if (slot.fence) glDeleteSync(static_cast<GLsync>(slot.fence));
+        if (slot.buffer) glDeleteBuffers(1, &slot.buffer);
+    }
+    readbacks.clear();
     for (auto& pair : renderTargetColorAttachments)
     {
         GLuint framebuffer = pair.first;
@@ -613,6 +620,143 @@ bool OpenGLRenderBackend::ReadDepthPixel(GpuRenderTargetID target, int32 x, int3
     return true;
 }
 
+//读取紧密排列的第零级并还原像素打包状态
+bool OpenGLRenderBackend::ReadColorPixels(GpuRenderTargetID target, std::span<uint8> pixels)
+{
+    return PackColorPixels(target, pixels.size(), 0, pixels.data());
+}
+
+//向绑定的像素缓冲写入零偏移，或直接写入主机地址
+bool OpenGLRenderBackend::PackColorPixels(GpuRenderTargetID target, usize bytes, uint32 buffer, void* destination)
+{
+    auto texture = GetRenderTargetColorTexture(target);
+    if (!texture.IsValid()) return false;
+
+    GLint previous = 0, width = 0, height = 0, format = 0;
+    glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+    glBindTexture(GL_TEXTURE_2D, texture.id);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_INTERNAL_FORMAT, &format);
+    bool valid = format == GL_RGBA8 && width > 0 && height > 0 && bytes == static_cast<usize>(width) * height * 4;
+    if (valid)
+    {
+        GLint pack = 0, alignment = 0, stride = 0, rows = 0, skip = 0;
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &pack);
+        glGetIntegerv(GL_PACK_ALIGNMENT, &alignment);
+        glGetIntegerv(GL_PACK_ROW_LENGTH, &stride);
+        glGetIntegerv(GL_PACK_SKIP_ROWS, &rows);
+        glGetIntegerv(GL_PACK_SKIP_PIXELS, &skip);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer);
+        glPixelStorei(GL_PACK_ALIGNMENT, 4);
+        glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+        glPixelStorei(GL_PACK_SKIP_ROWS, 0);
+        glPixelStorei(GL_PACK_SKIP_PIXELS, 0);
+        glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, destination);
+        glPixelStorei(GL_PACK_ALIGNMENT, alignment);
+        glPixelStorei(GL_PACK_ROW_LENGTH, stride);
+        glPixelStorei(GL_PACK_SKIP_ROWS, rows);
+        glPixelStorei(GL_PACK_SKIP_PIXELS, skip);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, pack);
+    }
+    glBindTexture(GL_TEXTURE_2D, previous);
+    return valid;
+}
+
+//复用空闲 PBO，在传输命令之后插入完成信号
+bool OpenGLRenderBackend::RequestColorReadback(GpuRenderTargetID target, usize bytes)
+{
+    if (!target.IsValid() || !bytes) return false;
+    Readback* available = nullptr;
+    for (auto& slot : readbacks)
+    {
+        if (slot.target == target.id) return false;
+        if (slot.target == 0 && (!available || slot.capacity >= bytes)) available = &slot;
+    }
+    auto& slot = available ? *available : readbacks.emplace_back();
+    if (slot.capacity < bytes)
+    {
+        GLint previous = 0;
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previous);
+        if (!slot.buffer) glGenBuffers(1, &slot.buffer);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.buffer);
+        glBufferData(GL_PIXEL_PACK_BUFFER, static_cast<GLsizeiptr>(bytes), nullptr, GL_STREAM_READ);
+        GLint64 size = 0;
+        glGetBufferParameteri64v(GL_PIXEL_PACK_BUFFER, GL_BUFFER_SIZE, &size);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, previous);
+        if (size != static_cast<GLint64>(bytes)) return false;
+        slot.capacity = bytes;
+    }
+    if (!PackColorPixels(target, bytes, slot.buffer, nullptr)) return false;
+    slot.fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (!slot.fence)
+    {
+        glDeleteBuffers(1, &slot.buffer);
+        slot = {};
+        return false;
+    }
+    slot.target = target.id;
+    slot.bytes = bytes;
+    return true;
+}
+
+//零超时轮询，传输完成后直接填充纹理的唯一 CPU 副本
+int32 OpenGLRenderBackend::PollColorReadback(GpuRenderTargetID target, List<uint8>& pixels)
+{
+    if (!target.IsValid()) return -1;
+    for (auto& slot : readbacks)
+    {
+        if (slot.target != target.id) continue;
+        auto fence = static_cast<GLsync>(slot.fence);
+        GLenum status = glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, 0);
+        if (status == GL_TIMEOUT_EXPIRED) return 0;
+        if (status == GL_WAIT_FAILED)
+        {
+            CancelColorReadback(target);
+            return -1;
+        }
+
+        //先预留空间，再映射已完成的 PBO，避免分配期间持有映射
+        pixels.reserve(slot.bytes);
+        GLint previous = 0;
+        glGetIntegerv(GL_PIXEL_PACK_BUFFER_BINDING, &previous);
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, slot.buffer);
+        auto* mapped = static_cast<const uint8*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, slot.bytes, GL_MAP_READ_BIT));
+        bool valid = false;
+        if (mapped)
+        {
+            pixels.assign(mapped, mapped + slot.bytes);
+            valid = glUnmapBuffer(GL_PIXEL_PACK_BUFFER) == GL_TRUE;
+        }
+        glBindBuffer(GL_PIXEL_PACK_BUFFER, previous);
+        if (!valid)
+        {
+            pixels.clear();
+            CancelColorReadback(target);
+            return -1;
+        }
+        glDeleteSync(fence);
+        slot.fence = nullptr;
+        slot.target = 0;
+        return 1;
+    }
+    return -1;
+}
+
+//取消时让驱动在已提交的写入结束后销毁 PBO
+void OpenGLRenderBackend::CancelColorReadback(GpuRenderTargetID target)
+{
+    if (!target.IsValid()) return;
+    for (auto& slot : readbacks)
+    {
+        if (slot.target != target.id) continue;
+        glDeleteSync(static_cast<GLsync>(slot.fence));
+        glDeleteBuffers(1, &slot.buffer);
+        slot = {};
+        return;
+    }
+}
+
 void OpenGLRenderBackend::DeleteTexture(GpuTextureID id)
 {
     if (!id.IsValid()) return;
@@ -794,6 +938,7 @@ void OpenGLRenderBackend::DeleteRenderTarget(GpuRenderTargetID id)
 {
     if (!id.IsValid()) return;
 
+    CancelColorReadback(id);
     GLuint framebuffer = id.id;
     glDeleteFramebuffers(1, &framebuffer);
 

@@ -73,5 +73,13 @@ public:
     bool UploadVertexBuffer(GpuVertexBufferID id, const void* data, usize size, usize capacity) override;
     bool UploadIndexBuffer(GpuIndexBufferID id, const uint32* data, uint32 count, uint32 capacity) override;
     bool ReadDepthPixel(GpuRenderTargetID target, int32 x, int32 y, float32& depth) override;
+    //读取线性 RGBA8 颜色附件的第零级
+    bool ReadColorPixels(GpuRenderTargetID target, std::span<uint8> pixels) override;
+    //登记颜色基级的异步传输，每个目标最多一个未完成请求
+    bool RequestColorReadback(GpuRenderTargetID target, usize bytes) override;
+    //完成时复制至目标数组，1 已完成、0 等待中、-1 请求无效
+    int32 PollColorReadback(GpuRenderTargetID target, List<uint8>& pixels) override;
+    //撤销接收方对暂存缓冲的占用
+    void CancelColorReadback(GpuRenderTargetID target) override;
     bool BindInstanceBuffer(GpuVertexBufferID id, usize byteOffset) override;
 };

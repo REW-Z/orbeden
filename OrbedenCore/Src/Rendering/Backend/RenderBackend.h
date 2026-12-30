@@ -299,6 +299,14 @@ public:
     virtual bool UploadVertexBuffer(GpuVertexBufferID id, const void* data, usize size, usize capacity) = 0;
     //读取一个像素的深度，目标句柄为 0 时读默认帧缓冲。坐标以目标左下角为原点。
     virtual bool ReadDepthPixel(GpuRenderTargetID target, int32 x, int32 y, float32& depth) = 0;
+    //读取线性 RGBA8 颜色附件的第零级
+    virtual bool ReadColorPixels(GpuRenderTargetID target, std::span<uint8> pixels) = 0;
+    //登记颜色基级的异步传输，每个目标最多一个未完成请求
+    virtual bool RequestColorReadback(GpuRenderTargetID target, usize bytes) = 0;
+    //完成时复制至目标数组，1 已完成、0 等待中、-1 请求无效
+    virtual int32 PollColorReadback(GpuRenderTargetID target, List<uint8>& pixels) = 0;
+    //撤销接收方对暂存缓冲的占用
+    virtual void CancelColorReadback(GpuRenderTargetID target) = 0;
     //把索引流式写入已有索引缓冲，同时刷新引用它的顶点输入的索引数量缓存。
     virtual bool UploadIndexBuffer(GpuIndexBufferID id, const uint32* data, uint32 count, uint32 capacity) = 0;
     //按当前顶点输入的实例布局设置实例 attribute 指针与 divisor。

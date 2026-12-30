@@ -34203,6 +34203,65 @@
       "IsFinal": false,
       "Members": [
         {
+          "Name": "readbacks",
+          "Type": "List\u003CReadback\u003E",
+          "Access": "private",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "PackColorPixels",
+          "Type": "bool",
+          "Access": "private",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "bytes",
+              "Type": "usize",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "buffer",
+              "Type": "uint32",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "destination",
+              "Type": "void*",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
           "Name": "context",
           "Type": "OpenGLContext",
           "Access": "private",
@@ -35561,6 +35620,121 @@
             {
               "Name": "depth",
               "Type": "float32\u0026",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "ReadColorPixels",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "pixels",
+              "Type": "std::span\u003Cuint8\u003E",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "RequestColorReadback",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "bytes",
+              "Type": "usize",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "PollColorReadback",
+          "Type": "int32",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "pixels",
+              "Type": "List\u003Cuint8\u003E\u0026",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "CancelColorReadback",
+          "Type": "void",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
               "DefaultValue": ""
             }
           ]
@@ -37395,6 +37569,117 @@
         {
           "Name": "locations",
           "Type": "std::unordered_map\u003Cint32,UniformState\u003E",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        }
+      ],
+      "EnumValues": []
+    },
+    {
+      "Name": "Readback",
+      "QualifiedName": "OpenGLRenderBackend::Readback",
+      "BaseName": "",
+      "Kind": "struct",
+      "EnumBase": "int32",
+      "IsExported": false,
+      "Include": "Rendering/Backend/OpenGLRenderBackend.h",
+      "IsObject": false,
+      "IsAbstract": false,
+      "IsUnique": false,
+      "IsFinal": false,
+      "Members": [
+        {
+          "Name": "target",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "buffer",
+          "Type": "uint32",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "capacity",
+          "Type": "usize",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "bytes",
+          "Type": "usize",
+          "Access": "public",
+          "IsMethod": false,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "fence",
+          "Type": "void*",
           "Access": "public",
           "IsMethod": false,
           "IsStatic": false,
@@ -56660,6 +56945,121 @@
           ]
         },
         {
+          "Name": "ReadColorPixels",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "pixels",
+              "Type": "std::span\u003Cuint8\u003E",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "RequestColorReadback",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "bytes",
+              "Type": "usize",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "PollColorReadback",
+          "Type": "int32",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "pixels",
+              "Type": "List\u003Cuint8\u003E\u0026",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "CancelColorReadback",
+          "Type": "void",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
           "Name": "UploadIndexBuffer",
           "Type": "bool",
           "Access": "public",
@@ -61252,6 +61652,36 @@
             {
               "Name": "material",
               "Type": "Material*",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "ReadColorPixels",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "texture",
+              "Type": "Texture2D*",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "pixels",
+              "Type": "std::span\u003Cuint8\u003E",
               "DefaultValue": ""
             }
           ]
@@ -76839,6 +77269,63 @@
           ]
         },
         {
+          "Name": "Readback",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "RequestReadback",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
+          "Name": "PollReadback",
+          "Type": "int32",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": false,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": []
+        },
+        {
           "Name": "ResizeRenderTarget",
           "Type": "bool",
           "Access": "public",
@@ -85569,6 +86056,121 @@
             {
               "Name": "depth",
               "Type": "float32\u0026",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "ReadColorPixels",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "pixels",
+              "Type": "std::span\u003Cuint8\u003E",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "RequestColorReadback",
+          "Type": "bool",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "bytes",
+              "Type": "usize",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "PollColorReadback",
+          "Type": "int32",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
+              "DefaultValue": ""
+            },
+            {
+              "Name": "pixels",
+              "Type": "List\u003Cuint8\u003E\u0026",
+              "DefaultValue": ""
+            }
+          ]
+        },
+        {
+          "Name": "CancelColorReadback",
+          "Type": "void",
+          "Access": "public",
+          "IsMethod": true,
+          "IsStatic": false,
+          "IsConst": false,
+          "IsVirtual": true,
+          "IsTemplate": false,
+          "Serialize": false,
+          "IgnoreBinding": false,
+          "Changed": "",
+          "Getter": "",
+          "Setter": "",
+          "Buffer": "",
+          "Count": "",
+          "FixedArray": false,
+          "Parameters": [
+            {
+              "Name": "target",
+              "Type": "GpuRenderTargetID",
               "DefaultValue": ""
             }
           ]

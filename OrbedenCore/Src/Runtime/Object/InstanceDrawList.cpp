@@ -175,10 +175,10 @@ bool InstanceDrawList::SetIndirectData(const float32* data, int32 count)
     return true;
 }
 
-//计算只采样纹理对象，渲染目标不作为此接口的输入
+//计算只读采样二维纹理，包括已结束绘制的颜色附件
 bool InstanceDrawList::SetComputeTexture(uint32 slot, Texture2D* texture)
 {
-    if (!indirect || slot >= ComputeTextureSlots || (texture && texture->IsRenderTarget())) return false;
+    if (!indirect || slot >= ComputeTextureSlots) return false;
     computeBindings.textures[slot].Set(texture);
     if (texture) computeBindings.textureMask |= 1u << slot;
     else computeBindings.textureMask &= ~(1u << slot);
