@@ -49,8 +49,20 @@ uniform vec4 u_AtmosphereLightBands;
 uniform vec3 u_AtmosphereLightEye;
 uniform vec3 u_AtmosphereLightDirection;
 
-//按受光点高度积分两档透光率，按需读取大尺度光学厚度
-float AtmosphereLightTransmission(vec3 position, bool sampleEnvelope, out float farDepth)
+//从全局盘面外的角像素还原当前日照图的投影基
+mat3 GetAtmosphereLightBasis()
+{
+    if (u_AtmosphereLightEnabled == 0)
+    {
+        return mat3(1.0);
+    }
+    vec4 orientation = texelFetch(u_AtmosphereLightTexture, ivec2(0), 0);
+    return RotateAtmosphereLightBasis(AtmosphereLightBasis(u_AtmosphereLightDirection),
+        UnpackAtmosphereLightRotation(orientation));
+}
+
+//复用投影基，按受光点高度积分两档透光率
+float AtmosphereLightTransmission(vec3 position, mat3 basis, bool sampleEnvelope, out float farDepth)
 {
     farDepth = 0.0;
     if (u_AtmosphereLightEnabled == 0)
@@ -61,10 +73,6 @@ float AtmosphereLightTransmission(vec3 position, bool sampleEnvelope, out float 
     vec4 tops = u_AtmosphereLightBands;
     vec3 radial = position + vec3(0.0, volume.x + volume.y, 0.0);
 
-    //从全局盘面外的角像素读取投影方向
-    vec4 orientation = texelFetch(u_AtmosphereLightTexture, ivec2(0), 0);
-    mat3 basis = RotateAtmosphereLightBasis(AtmosphereLightBasis(u_AtmosphereLightDirection),
-        UnpackAtmosphereLightRotation(orientation));
     vec3 p = radial * basis;
 
     //背向太阳的射线先下降到切点，再沿向阳侧上升
@@ -109,6 +117,12 @@ float AtmosphereLightTransmission(vec3 position, bool sampleEnvelope, out float 
         }
     }
     return mix(exp(-nearDepth), exp(-farDepth), fade);
+}
+
+//查询单个受光点，按需读取大尺度光学厚度
+float AtmosphereLightTransmission(vec3 position, bool sampleEnvelope, out float farDepth)
+{
+    return AtmosphereLightTransmission(position, GetAtmosphereLightBasis(), sampleEnvelope, farDepth);
 }
 
 //只查询接收点的直射透光率
